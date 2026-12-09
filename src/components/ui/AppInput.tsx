@@ -18,6 +18,7 @@ interface AppInputProps {
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: TextInputProps['autoCapitalize'];
   secureTextEntry?: boolean;
+  testID?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -35,6 +36,7 @@ export const AppInput: React.FC<AppInputProps> = ({
   keyboardType,
   autoCapitalize,
   secureTextEntry = false,
+  testID,
   style,
 }) => {
   const hasError = Boolean(error);
@@ -55,6 +57,7 @@ export const AppInput: React.FC<AppInputProps> = ({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         secureTextEntry={secureTextEntry}
+        testID={testID}
         outlineColor={semanticColors.border}
         activeOutlineColor={appTheme.colors.primary}
         style={styles.input}

@@ -42,6 +42,7 @@
     "test:coverage": "jest --coverage",
     "test:e2e": "playwright test",
     "test:e2e:trace": "playwright test --trace on",
+    "test:maestro": "bash scripts/run-maestro.sh",
     "emulator:list": "bash scripts/emulator-tools.sh list",
     "emulator:start:a14": "bash scripts/emulator-tools.sh start Pixel_7_API_34",
     "emulator:start:a12": "bash scripts/emulator-tools.sh start Pixel_4_API_31",

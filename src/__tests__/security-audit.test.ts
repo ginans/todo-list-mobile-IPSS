@@ -79,7 +79,7 @@ describe('Auditoría de Seguridad Automatizada (OWASP MASVS / Mobile Top 10)', (
     it('debería mantener el bloqueo de 30s incluso si se reinicia la instancia de ProfileStorageAdapter', async () => {
       const adapterBeforeRestart = new ProfileStorageAdapter();
       const profile = await adapterBeforeRestart.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '2468',
         biometricEnabled: false,
       });
@@ -170,7 +170,7 @@ describe('Auditoría de Seguridad Automatizada (OWASP MASVS / Mobile Top 10)', (
     });
 
     it('debería validar correos y exigir contraseñas fuertes para autenticación en la nube', () => {
-      expect(validateEmail('gina@ipss.cl').valid).toBe(true);
+      expect(validateEmail('usertest@example.com').valid).toBe(true);
       expect(validateEmail('no-es-correo').valid).toBe(false);
 
       expect(validateStrongPassword('123456').valid).toBe(false);

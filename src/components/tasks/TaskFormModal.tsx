@@ -332,6 +332,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
             error={errors.title}
             maxLength={60}
             disabled={loading}
+            testID="input-task-title"
           />
 
           <AppInput
@@ -343,6 +344,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
             numberOfLines={2}
             maxLength={200}
             disabled={loading}
+            testID="input-task-description"
           />
 
           <View style={styles.prioritySection}>

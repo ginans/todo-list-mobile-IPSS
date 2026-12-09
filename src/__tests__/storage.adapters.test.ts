@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { TaskPriority } from '../core/task/enums/task-priority.enum';
 import { TaskStatus } from '../core/task/enums/task-status.enum';
+import { TaskSyncStatus } from '../core/task/enums/task-sync-status.enum';
 import { ProfileStorageAdapter, isValidPin } from '../infra/storage/profile-storage.adapter';
 import { TaskStorageAdapter } from '../infra/storage/task-storage.adapter';
 import { TaskAdapterFactory } from '../infra/api/factories/task-adapter.factory';
@@ -73,7 +74,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
 
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '4321',
         biometricEnabled: true,
       });
@@ -91,7 +92,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
     it('debería bloquear temporalmente el perfil tras 5 intentos consecutivos de PIN incorrecto', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '4321',
         biometricEnabled: false,
       });
@@ -110,17 +111,17 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
 
     it('debería rechazar la creación de perfiles con nombre duplicado (insensible a mayúsculas)', async () => {
       const profileAdapter = new ProfileStorageAdapter();
-      await profileAdapter.createProfile({ name: 'Gina', pin: '1111' });
+      await profileAdapter.createProfile({ name: 'UserTest', pin: '1111' });
 
       await expect(
-        profileAdapter.createProfile({ name: 'gina', pin: '2222' })
+        profileAdapter.createProfile({ name: 'usertest', pin: '2222' })
       ).rejects.toThrow(/Ya existe un perfil/);
     });
 
     it('debería imponer exclusividad biométrica de 1 solo propietario principal por dispositivo', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const primary = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '1111',
         biometricEnabled: true,
       });
@@ -137,7 +138,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
     it('debería eliminar fotos físicas en disco, hash en SecureStore y caché de TaskAdapterFactory al borrar un perfil', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '1234',
         biometricEnabled: true,
       });
@@ -246,6 +247,35 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
       ).rejects.toThrow(/No se pudo guardar/);
 
       expect(await repo.getAll()).toHaveLength(0);
+    });
+
+    it('debería marcar tombstone cifrada con markDeleted eliminando foto física, ocultándola en getAll y manteniéndola en getRawAll', async () => {
+      const repo = new TaskStorageAdapter('user-tombstone');
+      const created = await repo.create({
+        title: 'Tarea sincronizada a borrar',
+        priority: TaskPriority.HIGH,
+        photoUri: 'file:///app/documents/task-photos/task-photo-del.jpg',
+        photoSizeKb: 105,
+        photoCloudThumb: 'data:image/jpeg;base64,thumb',
+        syncStatus: TaskSyncStatus.SYNCED,
+      });
+
+      const tombstone = await repo.markDeleted(created.id);
+
+      expect(tombstone).not.toBeNull();
+      expect(tombstone?.deletedAt).toBeDefined();
+      expect(tombstone?.syncStatus).toBe(TaskSyncStatus.PENDING);
+      expect(tombstone?.photoUri).toBeUndefined();
+      expect(tombstone?.photoCloudThumb).toBeUndefined();
+      expect(deletePersistedPhoto).toHaveBeenCalledWith(
+        'file:///app/documents/task-photos/task-photo-del.jpg'
+      );
+
+      expect(await repo.getAll()).toHaveLength(0);
+      const rawAll = await repo.getRawAll();
+      expect(rawAll).toHaveLength(1);
+      expect(rawAll[0].id).toBe(created.id);
+      expect(rawAll[0].deletedAt).toBeDefined();
     });
   });
 });

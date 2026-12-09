@@ -34,10 +34,10 @@ describe('FirebaseAuthService — Autenticación en la Nube y Fallback Seguro', 
     await expect(signInWithEmail('correo-invalido', 'Segura2026')).rejects.toThrow(
       APP_MESSAGES.SECURITY.EMAIL_INVALID
     );
-    await expect(signInWithEmail('gina@ipss.cl', '')).rejects.toThrow(
+    await expect(signInWithEmail('usertest@example.com', '')).rejects.toThrow(
       APP_MESSAGES.CLOUD.AUTH_PASSWORD_REQUIRED
     );
-    await expect(signUpWithEmail('gina@ipss.cl', 'debil')).rejects.toThrow(
+    await expect(signUpWithEmail('usertest@example.com', 'debil')).rejects.toThrow(
       APP_MESSAGES.SECURITY.PASSWORD_WEAK
     );
 
@@ -48,10 +48,10 @@ describe('FirebaseAuthService — Autenticación en la Nube y Fallback Seguro', 
   it('debería degradar con seguridad cuando Firebase no está configurado en .env', async () => {
     (getFirebaseAuth as jest.Mock).mockReturnValue(null);
 
-    await expect(signInWithEmail('gina@ipss.cl', 'Segura2026')).rejects.toThrow(
+    await expect(signInWithEmail('usertest@example.com', 'Segura2026')).rejects.toThrow(
       APP_MESSAGES.CLOUD.FIREBASE_NOT_CONFIGURED
     );
-    await expect(signUpWithEmail('gina@ipss.cl', 'Segura2026')).rejects.toThrow(
+    await expect(signUpWithEmail('usertest@example.com', 'Segura2026')).rejects.toThrow(
       APP_MESSAGES.CLOUD.FIREBASE_NOT_CONFIGURED
     );
     await expect(signOutCloud()).resolves.toBeUndefined();
@@ -66,22 +66,22 @@ describe('FirebaseAuthService — Autenticación en la Nube y Fallback Seguro', 
     const fakeAuth = { name: 'mock-auth' };
     (getFirebaseAuth as jest.Mock).mockReturnValue(fakeAuth);
     (signInWithEmailAndPassword as jest.Mock).mockResolvedValue({
-      user: { uid: 'uid-1', email: 'gina@ipss.cl' },
+      user: { uid: 'uid-1', email: 'usertest@example.com' },
     });
     (createUserWithEmailAndPassword as jest.Mock).mockResolvedValue({
       user: { uid: 'uid-2', email: 'nueva@ipss.cl' },
     });
     (signOut as jest.Mock).mockResolvedValue(undefined);
     (onAuthStateChanged as jest.Mock).mockImplementation((_auth, cb) => {
-      cb({ uid: 'uid-1', email: 'gina@ipss.cl' });
+      cb({ uid: 'uid-1', email: 'usertest@example.com' });
       return jest.fn();
     });
 
-    const signedIn = await signInWithEmail('  GINA@ipss.cl ', 'Segura2026');
-    expect(signedIn).toEqual({ uid: 'uid-1', email: 'gina@ipss.cl' });
+    const signedIn = await signInWithEmail('  USERTEST@example.com ', 'Segura2026');
+    expect(signedIn).toEqual({ uid: 'uid-1', email: 'usertest@example.com' });
     expect(signInWithEmailAndPassword).toHaveBeenCalledWith(
       fakeAuth,
-      'gina@ipss.cl',
+      'usertest@example.com',
       'Segura2026'
     );
 
@@ -90,7 +90,7 @@ describe('FirebaseAuthService — Autenticación en la Nube y Fallback Seguro', 
 
     const observer = jest.fn();
     subscribeToCloudAuth(observer);
-    expect(observer).toHaveBeenCalledWith({ uid: 'uid-1', email: 'gina@ipss.cl' });
+    expect(observer).toHaveBeenCalledWith({ uid: 'uid-1', email: 'usertest@example.com' });
 
     await signOutCloud();
     expect(signOut).toHaveBeenCalledWith(fakeAuth);
@@ -103,14 +103,14 @@ describe('FirebaseAuthService — Autenticación en la Nube y Fallback Seguro', 
     (signInWithEmailAndPassword as jest.Mock).mockRejectedValueOnce({
       code: 'auth/invalid-credential',
     });
-    await expect(signInWithEmail('gina@ipss.cl', 'Segura2026')).rejects.toThrow(
+    await expect(signInWithEmail('usertest@example.com', 'Segura2026')).rejects.toThrow(
       APP_MESSAGES.CLOUD.AUTH_INVALID_CREDENTIALS
     );
 
     (createUserWithEmailAndPassword as jest.Mock).mockRejectedValueOnce({
       code: 'auth/email-already-in-use',
     });
-    await expect(signUpWithEmail('gina@ipss.cl', 'Segura2026')).rejects.toThrow(
+    await expect(signUpWithEmail('usertest@example.com', 'Segura2026')).rejects.toThrow(
       APP_MESSAGES.CLOUD.AUTH_EMAIL_IN_USE
     );
 

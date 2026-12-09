@@ -24,11 +24,11 @@ test.describe('Mis Tareas — Pruebas E2E de Periféricos (Foto + GPS), Segurida
   }) => {
     await expect(page.getByText('Nuevo Perfil')).toBeVisible();
 
-    await page.getByPlaceholder('Ej: Gina').fill('Gina');
+    await page.getByPlaceholder('Ej: Nombre').fill('UserTest');
     await page.getByPlaceholder('Ej: 1234').fill('1234');
     await page.getByText('Crear y Abrir Cuaderno').click();
 
-    await expect(page.getByText('Cuaderno de Gina')).toBeVisible();
+    await expect(page.getByText('Cuaderno de UserTest')).toBeVisible();
     await expect(page.getByText('0%')).toBeVisible();
 
     await page.getByText('Crear Primera Tarea').click();
@@ -82,10 +82,10 @@ test.describe('Mis Tareas — Pruebas E2E de Periféricos (Foto + GPS), Segurida
   test('debería exigir PIN nuevamente al recargar la app (sin auto-login), rechazar PIN incorrecto y desbloquear con PIN válido', async ({
     page,
   }) => {
-    await page.getByPlaceholder('Ej: Gina').fill('Gina');
+    await page.getByPlaceholder('Ej: Nombre').fill('UserTest');
     await page.getByPlaceholder('Ej: 1234').fill('1234');
     await page.getByText('Crear y Abrir Cuaderno').click();
-    await expect(page.getByText('Cuaderno de Gina')).toBeVisible();
+    await expect(page.getByText('Cuaderno de UserTest')).toBeVisible();
 
     await page.getByLabel('Administrar perfil').click();
     await expect(page.getByText('Tu cuaderno local')).toBeVisible();
@@ -101,39 +101,39 @@ test.describe('Mis Tareas — Pruebas E2E de Periféricos (Foto + GPS), Segurida
 
     await page.getByPlaceholder('Ingresa 4 dígitos').fill('1234');
     await page.getByText('Desbloquear con PIN').click();
-    await expect(page.getByText('Cuaderno de Gina')).toBeVisible();
+    await expect(page.getByText('Cuaderno de UserTest')).toBeVisible();
   });
 
   test('debería aislar tareas y fotos en almacenamiento local independiente entre múltiples perfiles', async ({
     page,
   }) => {
-    await page.getByPlaceholder('Ej: Gina').fill('Gina');
+    await page.getByPlaceholder('Ej: Nombre').fill('UserTest');
     await page.getByPlaceholder('Ej: 1234').fill('1234');
     await page.getByText('Crear y Abrir Cuaderno').click();
 
     await page.getByText('Crear Primera Tarea').click();
-    await page.getByPlaceholder('Ej: Comprar café o revisar pendientes').fill('Tarea privada de Gina');
+    await page.getByPlaceholder('Ej: Comprar café o revisar pendientes').fill('Tarea privada de UserTest');
     await page.getByText('Crear Tarea').click();
-    await expect(page.getByText('Tarea privada de Gina')).toBeVisible();
+    await expect(page.getByText('Tarea privada de UserTest')).toBeVisible();
 
     await page.getByLabel('Cerrar sesión').click();
     await page.getByText('Crear nuevo perfil').click();
-    await page.getByPlaceholder('Ej: Gina').fill('Invitado');
+    await page.getByPlaceholder('Ej: Nombre').fill('Invitado');
     await page.getByPlaceholder('Ej: 1234').fill('5678');
     await page.getByText('Crear y Abrir Cuaderno').click();
 
     await expect(page.getByText('Cuaderno de Invitado')).toBeVisible();
     await expect(page.getByText('¡Aún no tienes tareas pendientes!')).toBeVisible();
-    await expect(page.getByText('Tarea privada de Gina')).toBeHidden();
+    await expect(page.getByText('Tarea privada de UserTest')).toBeHidden();
   });
 
   test('debería rechazar imágenes que superen el límite máximo de 15 MB mostrando mensaje de error en el formulario', async ({
     page,
   }) => {
-    await page.getByPlaceholder('Ej: Gina').fill('Gina');
+    await page.getByPlaceholder('Ej: Nombre').fill('UserTest');
     await page.getByPlaceholder('Ej: 1234').fill('1234');
     await page.getByText('Crear y Abrir Cuaderno').click();
-    await expect(page.getByText('Cuaderno de Gina')).toBeVisible();
+    await expect(page.getByText('Cuaderno de UserTest')).toBeVisible();
 
     await page.getByText('Crear Primera Tarea').click();
     await expect(page.getByText('Nueva Tarea').first()).toBeVisible();

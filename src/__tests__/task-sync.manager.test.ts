@@ -248,7 +248,7 @@ describe('TaskSyncManager & Firestore Serialization — Sincronización Real Mul
       };
 
       const manager = new TaskSyncManager(mockCloudStore);
-      const summary = await manager.syncBidirectional('uid-gina', storage, {
+      const summary = await manager.syncBidirectional('uid-usertest', storage, {
         syncPhotoThumbnails: true,
       });
 
@@ -284,12 +284,12 @@ describe('TaskSyncManager & Firestore Serialization — Sincronización Real Mul
 
       const manager = new TaskSyncManager(mockCloudStore);
 
-      const failedResult = await manager.pushSingleTask('uid-gina', created, storage, {
+      const failedResult = await manager.pushSingleTask('uid-usertest', created, storage, {
         syncPhotoThumbnails: false,
       });
       expect(failedResult.syncStatus).toBe(TaskSyncStatus.ERROR);
 
-      const retrySummary = await manager.syncBidirectional('uid-gina', storage, {
+      const retrySummary = await manager.syncBidirectional('uid-usertest', storage, {
         syncPhotoThumbnails: false,
       });
       expect(retrySummary.pushed).toBe(1);

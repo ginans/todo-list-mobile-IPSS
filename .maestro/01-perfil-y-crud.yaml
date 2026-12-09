@@ -1,0 +1,19 @@
+appId: host.exp.exponent
+---
+- runFlow: subflows/launch-expo-app.yaml
+- tapOn: "Crear Primera Tarea"
+- extendedWaitUntil:
+    visible: "Nueva Tarea"
+    timeout: 10000
+- tapOn:
+    id: "input-task-title"
+- inputText: "Tarea nativa Maestro"
+- hideKeyboard
+- tapOn: "Crear Tarea"
+- extendedWaitUntil:
+    visible: "Tarea nativa Maestro"
+    timeout: 10000
+- tapOn: "Marcar tarea Tarea nativa Maestro como completada"
+- extendedWaitUntil:
+    visible: "100%"
+    timeout: 10000

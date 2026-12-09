@@ -60,8 +60,8 @@ describe('CryptoService — Cifrado Autenticado AES-256-GCM en Reposo', () => {
       gps: { latitude: -33.4489, longitude: -70.6693, address: 'Alameda 123' },
     };
 
-    const firstEncrypted = await service.encryptJson(payload, '@todo_tasks_v2_gina');
-    const secondEncrypted = await service.encryptJson(payload, '@todo_tasks_v2_gina');
+    const firstEncrypted = await service.encryptJson(payload, '@todo_tasks_v2_usertest');
+    const secondEncrypted = await service.encryptJson(payload, '@todo_tasks_v2_usertest');
 
     expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
     expect(firstEncrypted).not.toContain('Ir al banco');
@@ -79,7 +79,7 @@ describe('CryptoService — Cifrado Autenticado AES-256-GCM en Reposo', () => {
     service.resetCachedKey();
     const decrypted = await service.decryptJson<typeof payload>(
       firstEncrypted,
-      '@todo_tasks_v2_gina'
+      '@todo_tasks_v2_usertest'
     );
     expect(decrypted.wasLegacyPlaintext).toBe(false);
     expect(decrypted.data).toEqual(payload);
@@ -104,13 +104,13 @@ describe('CryptoService — Cifrado Autenticado AES-256-GCM en Reposo', () => {
 
   it('debería rechazar el trasplante de un sobre cifrado de un perfil a otro mediante validación AAD', async () => {
     const service = new CryptoService();
-    const encryptedForGina = await service.encryptJson(
-      [{ title: 'Secreto de Gina' }],
-      '@todo_tasks_v2_gina'
+    const encryptedForUserTest = await service.encryptJson(
+      [{ title: 'Secreto de UserTest' }],
+      '@todo_tasks_v2_usertest'
     );
 
     await expect(
-      service.decryptJson(encryptedForGina, '@todo_tasks_v2_otro')
+      service.decryptJson(encryptedForUserTest, '@todo_tasks_v2_otro')
     ).rejects.toThrow(CryptoIntegrityError);
   });
 
@@ -119,7 +119,7 @@ describe('CryptoService — Cifrado Autenticado AES-256-GCM en Reposo', () => {
     const legacyTasks = [{ id: 'task-1', title: 'Tarea de Unidad 2' }];
     const result = await service.decryptJson<typeof legacyTasks>(
       JSON.stringify(legacyTasks),
-      '@todo_tasks_v2_gina'
+      '@todo_tasks_v2_usertest'
     );
 
     expect(result.wasLegacyPlaintext).toBe(true);
