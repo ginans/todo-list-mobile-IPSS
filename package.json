@@ -41,6 +41,14 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:trace": "playwright test --trace on",
+    "emulator:list": "bash scripts/emulator-tools.sh list",
+    "emulator:start:a14": "bash scripts/emulator-tools.sh start Pixel_7_API_34",
+    "emulator:start:a12": "bash scripts/emulator-tools.sh start Pixel_4_API_31",
+    "emulator:gps": "bash scripts/emulator-tools.sh gps -33.4489 -70.6693",
+    "emulator:offline": "bash scripts/emulator-tools.sh offline",
+    "emulator:online": "bash scripts/emulator-tools.sh online",
+    "emulator:logcat": "bash scripts/emulator-tools.sh logcat",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit"
   },
   "private": true
