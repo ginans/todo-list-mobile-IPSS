@@ -125,7 +125,7 @@ const fetchPositionFastOrTimeout = async (): Promise<Location.LocationObject | n
   try {
     const current = await Promise.race([
       Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
+        accuracy: Location.Accuracy.High,
       }),
       timeoutPromise,
     ]);

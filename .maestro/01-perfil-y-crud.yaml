@@ -7,8 +7,19 @@ appId: host.exp.exponent
     timeout: 10000
 - tapOn:
     id: "input-task-title"
+- waitForAnimationToEnd
 - inputText: "Tarea nativa Maestro"
 - hideKeyboard
+- runFlow:
+    when:
+      notVisible: "Tarea nativa Maestro"
+    commands:
+      - tapOn:
+          id: "input-task-title"
+      - waitForAnimationToEnd
+      - eraseText: 30
+      - inputText: "Tarea nativa Maestro"
+      - hideKeyboard
 - tapOn: "Crear Tarea"
 - extendedWaitUntil:
     visible: "Tarea nativa Maestro"
