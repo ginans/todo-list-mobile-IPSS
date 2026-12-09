@@ -219,4 +219,36 @@ export class TaskStorageAdapter implements ITaskRepository {
 
     return true;
   }
+
+  async markDeleted(id: string): Promise<ITask | null> {
+    const tasks = await this.loadFromStorage();
+    const index = tasks.findIndex((t) => t.id === id);
+    if (index === -1) {
+      return null;
+    }
+
+    const existing = tasks[index];
+    const previousPhotoUri = existing.photoUri;
+    const now = new Date().toISOString();
+
+    const tombstone: ITask = {
+      ...existing,
+      deletedAt: now,
+      updatedAt: now,
+      syncStatus: TaskSyncStatus.PENDING,
+    };
+
+    delete tombstone.photoUri;
+    delete tombstone.photoCloudThumb;
+
+    const nextTasks = [...tasks];
+    nextTasks[index] = tombstone;
+    await this.saveToStorage(nextTasks);
+
+    if (previousPhotoUri) {
+      await deletePersistedPhoto(previousPhotoUri);
+    }
+
+    return tombstone;
+  }
 }

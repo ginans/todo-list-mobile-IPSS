@@ -33,6 +33,15 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  syncBadgeDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: semanticColors.warning,
+  },
   title: {
     fontSize: 27,
     fontWeight: '800',

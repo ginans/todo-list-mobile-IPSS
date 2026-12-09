@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyboardTypeOptions, View, ViewStyle, StyleProp } from 'react-native';
+import { KeyboardTypeOptions, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import { TextInput, HelperText } from 'react-native-paper';
 import { appTheme, semanticColors } from '../../theme/app-theme';
 import { styles } from './styles/app-input.styles';
@@ -16,6 +16,7 @@ interface AppInputProps {
   maxLength?: number;
   disabled?: boolean;
   keyboardType?: KeyboardTypeOptions;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
   secureTextEntry?: boolean;
   style?: StyleProp<ViewStyle>;
 }
@@ -32,6 +33,7 @@ export const AppInput: React.FC<AppInputProps> = ({
   maxLength,
   disabled = false,
   keyboardType,
+  autoCapitalize,
   secureTextEntry = false,
   style,
 }) => {
@@ -51,6 +53,7 @@ export const AppInput: React.FC<AppInputProps> = ({
         maxLength={maxLength}
         disabled={disabled}
         keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
         secureTextEntry={secureTextEntry}
         outlineColor={semanticColors.border}
         activeOutlineColor={appTheme.colors.primary}

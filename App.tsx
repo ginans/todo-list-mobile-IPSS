@@ -22,6 +22,7 @@ import { StatusBar } from 'expo-status-bar';
 import { appTheme } from './src/theme/app-theme';
 import { useAuthProfiles } from './src/hooks/useAuthProfiles';
 import { useBackgroundAutoLogout } from './src/hooks/useBackgroundAutoLogout';
+import { useCloudSync } from './src/hooks/useCloudSync';
 import { useTasks } from './src/hooks/useTasks';
 import { APP_MESSAGES } from './src/constants/messages.constants';
 import { ITask } from './src/core/task/interfaces/task.interface';
@@ -30,6 +31,7 @@ import { UpdateTaskInput } from './src/core/task/types/update-task.type';
 
 import { ProfileAuthScreen } from './src/components/auth/ProfileAuthScreen';
 import { ProfileSettingsModal } from './src/components/auth/ProfileSettingsModal';
+import { CloudSyncModal } from './src/components/auth/CloudSyncModal';
 import { TaskHeader } from './src/components/tasks/TaskHeader';
 import { TaskFilterTabs } from './src/components/tasks/TaskFilterTabs';
 import { TaskItem } from './src/components/tasks/TaskItem';
@@ -58,6 +60,20 @@ export default function App() {
   } = useAuthProfiles();
 
   const {
+    isFirebaseConfigured,
+    cloudUser,
+    isOnline,
+    isAuthSubmitting,
+    cloudError,
+    syncPhotoThumbnails,
+    setSyncPhotoThumbnails,
+    signIn: signInCloud,
+    signUp: signUpCloud,
+    signOut: signOutCloud,
+    clearCloudError,
+  } = useCloudSync();
+
+  const {
     tasks,
     allTasksCount,
     isLoading,
@@ -68,15 +84,25 @@ export default function App() {
     searchQuery,
     setSearchQuery,
     stats,
+    pendingSyncCount,
+    isSyncing,
+    lastSyncedAt,
+    syncError,
     loadTasks,
+    syncNow,
     createTask,
     updateTask,
     deleteTask,
     toggleStatus,
-  } = useTasks(activeProfile?.id);
+  } = useTasks(activeProfile?.id, {
+    cloudUser,
+    isOnline,
+    syncPhotoThumbnails,
+  });
 
   const [isFormModalVisible, setIsFormModalVisible] = useState(false);
   const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
+  const [isCloudModalVisible, setIsCloudModalVisible] = useState(false);
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<ITask | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<ITask | null>(null);
@@ -91,6 +117,7 @@ export default function App() {
     onLogout: () => {
       setIsFormModalVisible(false);
       setIsProfileModalVisible(false);
+      setIsCloudModalVisible(false);
       setPreviewPhotoUri(null);
       setTaskToDelete(null);
       void logout();
@@ -126,7 +153,11 @@ export default function App() {
     } else {
       const success = await createTask(payload as CreateTaskInput);
       if (success) {
-        showToast('✓ Tarea agregada a la lista');
+        showToast(
+          cloudUser && !isOnline
+            ? APP_MESSAGES.CLOUD.SYNC_OFFLINE_SAVED
+            : '✓ Tarea agregada a la lista'
+        );
       }
       return success;
     }
@@ -174,8 +205,15 @@ export default function App() {
                 <>
                   <TaskHeader
                     profileName={activeProfile.name}
+                    onOpenCloudSync={() => setIsCloudModalVisible(true)}
                     onOpenProfile={() => setIsProfileModalVisible(true)}
                     onLogout={logout}
+                    cloudStatus={{
+                      isConnected: Boolean(cloudUser),
+                      isOnline,
+                      isSyncing,
+                      pendingCount: pendingSyncCount,
+                    }}
                     stats={stats}
                   />
 
@@ -276,6 +314,52 @@ export default function App() {
                       photosSizeKb: stats.photosSizeKb,
                       locationsCount: stats.locationsCount,
                     }}
+                  />
+
+                  <CloudSyncModal
+                    visible={isCloudModalVisible}
+                    onDismiss={() => setIsCloudModalVisible(false)}
+                    isFirebaseConfigured={isFirebaseConfigured}
+                    cloudUser={cloudUser}
+                    isOnline={isOnline}
+                    isAuthSubmitting={isAuthSubmitting}
+                    isSyncing={isSyncing}
+                    pendingSyncCount={pendingSyncCount}
+                    lastSyncedAt={lastSyncedAt}
+                    cloudError={cloudError}
+                    syncError={syncError}
+                    syncPhotoThumbnails={syncPhotoThumbnails}
+                    onTogglePhotoThumbnails={setSyncPhotoThumbnails}
+                    onSignIn={async (email, password) => {
+                      const ok = await signInCloud(email, password);
+                      if (ok) {
+                        showToast(APP_MESSAGES.CLOUD.AUTH_SIGNIN_SUCCESS);
+                      }
+                      return ok;
+                    }}
+                    onSignUp={async (email, password) => {
+                      const ok = await signUpCloud(email, password);
+                      if (ok) {
+                        showToast(APP_MESSAGES.CLOUD.AUTH_SIGNUP_SUCCESS);
+                      }
+                      return ok;
+                    }}
+                    onSignOut={async () => {
+                      await signOutCloud();
+                      showToast(APP_MESSAGES.CLOUD.AUTH_SIGNOUT_SUCCESS);
+                    }}
+                    onSyncNow={async () => {
+                      const summary = await syncNow();
+                      if (summary) {
+                        showToast(
+                          APP_MESSAGES.CLOUD.SYNC_SUCCESS(
+                            summary.pulled,
+                            summary.pushed
+                          )
+                        );
+                      }
+                    }}
+                    onClearError={clearCloudError}
                   />
 
                   <Portal>

@@ -11,6 +11,9 @@ import { APP_MESSAGES } from '../../constants/messages.constants';
 
 const MAX_IMAGE_WIDTH = 1080;
 const JPEG_COMPRESSION = 0.7;
+const CLOUD_THUMB_MAX_WIDTH = 480;
+const CLOUD_THUMB_COMPRESSION = 0.5;
+const CLOUD_THUMB_MAX_BASE64_LENGTH = 180_000;
 const PHOTOS_DIR_NAME = 'task-photos';
 export const MAX_IMAGE_SIZE_MB = 15;
 export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024;
@@ -305,6 +308,37 @@ export const pickFromGallery = async (): Promise<IPeripheralResult<IPhotoCapture
       permissionStatus: PermissionStatus.UNAVAILABLE,
       error: error instanceof Error ? error.message : APP_MESSAGES.DEVICE.GALLERY_ERROR,
     };
+  }
+};
+
+export const generateCloudPhotoThumbnail = async (
+  sourceUri: string
+): Promise<string | null> => {
+  if (!sourceUri) {
+    return null;
+  }
+
+  try {
+    const manipulated = await manipulateAsync(
+      sourceUri,
+      [{ resize: { width: CLOUD_THUMB_MAX_WIDTH } }],
+      {
+        compress: CLOUD_THUMB_COMPRESSION,
+        format: SaveFormat.JPEG,
+        base64: true,
+      }
+    );
+
+    if (
+      !manipulated.base64 ||
+      manipulated.base64.length > CLOUD_THUMB_MAX_BASE64_LENGTH
+    ) {
+      return null;
+    }
+
+    return `data:image/jpeg;base64,${manipulated.base64}`;
+  } catch {
+    return null;
   }
 };
 

@@ -65,4 +65,23 @@ export const APP_MESSAGES = {
     PASSWORD_WEAK:
       'La contraseña debe tener al menos 8 caracteres, incluyendo mayúscula, minúscula y número.',
   },
+  CLOUD: {
+    FIREBASE_NOT_CONFIGURED:
+      'La sincronización en la nube requiere configurar las variables EXPO_PUBLIC_FIREBASE_* en .env.',
+    AUTH_SIGNIN_SUCCESS: 'Cuenta en la nube conectada. Tus tareas están sincronizadas.',
+    AUTH_SIGNUP_SUCCESS: 'Cuenta en la nube creada y vinculada a tu cuaderno.',
+    AUTH_SIGNOUT_SUCCESS: 'Sesión en la nube cerrada. Tu cuaderno sigue disponible localmente.',
+    AUTH_INVALID_CREDENTIALS: 'Correo o contraseña incorrectos.',
+    AUTH_EMAIL_IN_USE: 'Ya existe una cuenta registrada con ese correo electrónico.',
+    AUTH_TOO_MANY_REQUESTS:
+      'Demasiados intentos en la nube. Espera unos minutos antes de reintentar.',
+    AUTH_NETWORK_ERROR: 'No hay conexión con el servidor de autenticación.',
+    AUTH_PASSWORD_REQUIRED: 'Ingresa tu contraseña para continuar.',
+    AUTH_GENERIC_ERROR: 'No se pudo completar la autenticación en la nube.',
+    SYNC_OFFLINE_SAVED:
+      'Sin conexión a internet. Tus cambios se guardaron cifrados y se sincronizarán al reconectar.',
+    SYNC_SUCCESS: (pulled: number, pushed: number) =>
+      `Sincronización completa (${pulled} importadas, ${pushed} enviadas).`,
+    SYNC_ERROR: 'No se pudo sincronizar con Cloud Firestore en este momento.',
+  },
 } as const;
