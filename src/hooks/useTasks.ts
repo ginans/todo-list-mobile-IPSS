@@ -38,6 +38,8 @@ export const useTasks = (userId?: string, cloudOptions?: UseTasksCloudOptions) =
   const isOnline = cloudOptions?.isOnline ?? true;
   const syncPhotoThumbnails = cloudOptions?.syncPhotoThumbnails ?? true;
   const isSyncingRef = useRef<boolean>(false);
+  const tasksRef = useRef<ITask[]>(tasks);
+  tasksRef.current = tasks;
 
   const repository = useMemo(
     () => (userId ? TaskAdapterFactory.getRepository(userId) : null),
@@ -249,7 +251,7 @@ export const useTasks = (userId?: string, cloudOptions?: UseTasksCloudOptions) =
 
   const toggleStatus = useCallback(
     async (id: string): Promise<boolean> => {
-      const target = tasks.find((t) => t.id === id);
+      const target = tasksRef.current.find((t) => t.id === id);
       if (!target) return false;
 
       const nextStatus =
@@ -259,7 +261,7 @@ export const useTasks = (userId?: string, cloudOptions?: UseTasksCloudOptions) =
 
       return updateTask(id, { status: nextStatus });
     },
-    [tasks, updateTask]
+    [updateTask]
   );
 
   const deleteTask = useCallback(

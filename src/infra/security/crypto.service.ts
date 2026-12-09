@@ -10,6 +10,7 @@ import {
   utf8ToBytes,
 } from '@noble/ciphers/utils.js';
 import { APP_MESSAGES } from '../../constants/messages.constants';
+import { perfLogger } from '../debug/perf-logger';
 
 const SECURE_MASTER_KEY_NAME = 'todo_data_aes256_key_v1';
 const WEB_FALLBACK_KEY_NAME = '@todo_web_aes256_key_v1';
@@ -110,22 +111,30 @@ export class CryptoService {
    * (ej. clave de almacenamiento del perfil) para impedir reenvío entre perfiles.
    */
   async encryptJson<T>(data: T, aadContext?: string): Promise<string> {
-    const key = await this.loadOrCreateMasterKey();
-    const iv = await generateRandomBytes(GCM_NONCE_BYTES);
-    const plaintext = utf8ToBytes(JSON.stringify(data));
-    const aad = aadContext ? utf8ToBytes(aadContext) : undefined;
+    const serialized = JSON.stringify(data);
+    return perfLogger.measureAsync(
+      'Crypto',
+      'encryptJson',
+      async () => {
+        const key = await this.loadOrCreateMasterKey();
+        const iv = await generateRandomBytes(GCM_NONCE_BYTES);
+        const plaintext = utf8ToBytes(serialized);
+        const aad = aadContext ? utf8ToBytes(aadContext) : undefined;
 
-    const cipher = gcm(key, iv, aad);
-    const ciphertext = cipher.encrypt(plaintext);
+        const cipher = gcm(key, iv, aad);
+        const ciphertext = cipher.encrypt(plaintext);
 
-    const envelope: IEncryptedEnvelope = {
-      v: ENCRYPTION_ENVELOPE_VERSION,
-      alg: ENCRYPTION_ALGORITHM,
-      iv: bytesToHex(iv),
-      ct: bytesToHex(ciphertext),
-    };
+        const envelope: IEncryptedEnvelope = {
+          v: ENCRYPTION_ENVELOPE_VERSION,
+          alg: ENCRYPTION_ALGORITHM,
+          iv: bytesToHex(iv),
+          ct: bytesToHex(ciphertext),
+        };
 
-    return JSON.stringify(envelope);
+        return JSON.stringify(envelope);
+      },
+      { bytes: serialized.length }
+    );
   }
 
   /**
@@ -157,22 +166,29 @@ export class CryptoService {
       return { data: parsed as T, wasLegacyPlaintext: true };
     }
 
-    try {
-      const key = await this.loadOrCreateMasterKey();
-      const iv = hexToBytes(parsed.iv);
-      const ciphertext = hexToBytes(parsed.ct);
-      const aad = aadContext ? utf8ToBytes(aadContext) : undefined;
+    return perfLogger.measureAsync(
+      'Crypto',
+      'decryptJson',
+      async () => {
+        try {
+          const key = await this.loadOrCreateMasterKey();
+          const iv = hexToBytes(parsed.iv);
+          const ciphertext = hexToBytes(parsed.ct);
+          const aad = aadContext ? utf8ToBytes(aadContext) : undefined;
 
-      const cipher = gcm(key, iv, aad);
-      const plaintext = cipher.decrypt(ciphertext);
-      const jsonText = bytesToUtf8(plaintext);
-      return {
-        data: JSON.parse(jsonText) as T,
-        wasLegacyPlaintext: false,
-      };
-    } catch {
-      throw new CryptoIntegrityError();
-    }
+          const cipher = gcm(key, iv, aad);
+          const plaintext = cipher.decrypt(ciphertext);
+          const jsonText = bytesToUtf8(plaintext);
+          return {
+            data: JSON.parse(jsonText) as T,
+            wasLegacyPlaintext: false,
+          };
+        } catch {
+          throw new CryptoIntegrityError();
+        }
+      },
+      { ciphertextHexLen: parsed.ct.length }
+    );
   }
 }
 

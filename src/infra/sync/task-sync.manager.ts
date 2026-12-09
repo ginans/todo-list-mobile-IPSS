@@ -6,6 +6,7 @@ import { TaskSyncStatus } from '../../core/task/enums/task-sync-status.enum';
 import { ITask } from '../../core/task/interfaces/task.interface';
 import { generateCloudPhotoThumbnail } from '../device/camera.service';
 import { firestoreSyncService } from '../firebase/firestore-sync.service';
+import { perfLogger } from '../debug/perf-logger';
 import { TaskStorageAdapter } from '../storage/task-storage.adapter';
 
 export interface MergeTaskListsResult {
@@ -154,23 +155,81 @@ export class TaskSyncManager {
     storageAdapter: TaskStorageAdapter,
     options: { syncPhotoThumbnails: boolean }
   ): Promise<ISyncSummary> {
-    const syncedAt = new Date().toISOString();
-    const [localTasks, remoteTasks] = await Promise.all([
-      storageAdapter.getRawAll(),
-      this.cloudStore.fetchAllTasks(uid),
-    ]);
+    return perfLogger.measureAsync('Sync', 'syncBidirectional', async () => {
+      const syncedAt = new Date().toISOString();
+      const [localTasks, remoteTasks] = await Promise.all([
+        storageAdapter.getRawAll(),
+        this.cloudStore.fetchAllTasks(uid),
+      ]);
 
-    const { merged, toPush, pulledCount } = mergeTaskLists(
-      localTasks,
-      remoteTasks,
-      syncedAt
-    );
+      const { merged, toPush, pulledCount } = mergeTaskLists(
+        localTasks,
+        remoteTasks,
+        syncedAt
+      );
 
-    const updatedMerged = [...merged];
-    let pushedCount = 0;
+      const updatedMerged = [...merged];
+      let pushedCount = 0;
 
-    for (const candidate of toPush) {
-      let taskToUpload = candidate;
+      for (const candidate of toPush) {
+        let taskToUpload = candidate;
+
+        if (
+          options.syncPhotoThumbnails &&
+          !taskToUpload.deletedAt &&
+          taskToUpload.photoUri &&
+          !taskToUpload.photoCloudThumb
+        ) {
+          const thumb = await generateCloudPhotoThumbnail(taskToUpload.photoUri);
+          if (thumb) {
+            taskToUpload = { ...taskToUpload, photoCloudThumb: thumb };
+          }
+        }
+
+        const idx = updatedMerged.findIndex((item) => item.id === taskToUpload.id);
+
+        try {
+          await this.cloudStore.upsertTask(uid, taskToUpload, {
+            includePhotoThumb: options.syncPhotoThumbnails,
+          });
+          pushedCount += 1;
+          if (idx !== -1) {
+            updatedMerged[idx] = {
+              ...taskToUpload,
+              syncStatus: TaskSyncStatus.SYNCED,
+              lastSyncedAt: syncedAt,
+            };
+          }
+        } catch {
+          if (idx !== -1) {
+            updatedMerged[idx] = {
+              ...taskToUpload,
+              syncStatus: TaskSyncStatus.ERROR,
+            };
+          }
+        }
+      }
+
+      await storageAdapter.replaceAll(updatedMerged);
+
+      const activeCount = updatedMerged.filter((t) => !t.deletedAt).length;
+      return {
+        pulled: pulledCount,
+        pushed: pushedCount,
+        total: activeCount,
+        syncedAt,
+      };
+    });
+  }
+
+  async pushSingleTask(
+    uid: string,
+    task: ITask,
+    storageAdapter: TaskStorageAdapter,
+    options: { syncPhotoThumbnails: boolean }
+  ): Promise<ITask> {
+    return perfLogger.measureAsync('Sync', 'pushSingleTask', async () => {
+      let taskToUpload = task;
 
       if (
         options.syncPhotoThumbnails &&
@@ -184,89 +243,35 @@ export class TaskSyncManager {
         }
       }
 
-      const idx = updatedMerged.findIndex((item) => item.id === taskToUpload.id);
+      const syncedAt = new Date().toISOString();
 
       try {
         await this.cloudStore.upsertTask(uid, taskToUpload, {
           includePhotoThumb: options.syncPhotoThumbnails,
         });
-        pushedCount += 1;
-        if (idx !== -1) {
-          updatedMerged[idx] = {
-            ...taskToUpload,
-            syncStatus: TaskSyncStatus.SYNCED,
-            lastSyncedAt: syncedAt,
-          };
-        }
+
+        const syncedTask: ITask = {
+          ...taskToUpload,
+          syncStatus: TaskSyncStatus.SYNCED,
+          lastSyncedAt: syncedAt,
+        };
+        const all = await storageAdapter.getRawAll();
+        await storageAdapter.replaceAll(
+          all.map((item) => (item.id === syncedTask.id ? syncedTask : item))
+        );
+        return syncedTask;
       } catch {
-        if (idx !== -1) {
-          updatedMerged[idx] = {
-            ...taskToUpload,
-            syncStatus: TaskSyncStatus.ERROR,
-          };
-        }
+        const failedTask: ITask = {
+          ...taskToUpload,
+          syncStatus: TaskSyncStatus.ERROR,
+        };
+        const all = await storageAdapter.getRawAll();
+        await storageAdapter.replaceAll(
+          all.map((item) => (item.id === failedTask.id ? failedTask : item))
+        );
+        return failedTask;
       }
-    }
-
-    await storageAdapter.replaceAll(updatedMerged);
-
-    const activeCount = updatedMerged.filter((t) => !t.deletedAt).length;
-    return {
-      pulled: pulledCount,
-      pushed: pushedCount,
-      total: activeCount,
-      syncedAt,
-    };
-  }
-
-  async pushSingleTask(
-    uid: string,
-    task: ITask,
-    storageAdapter: TaskStorageAdapter,
-    options: { syncPhotoThumbnails: boolean }
-  ): Promise<ITask> {
-    let taskToUpload = task;
-
-    if (
-      options.syncPhotoThumbnails &&
-      !taskToUpload.deletedAt &&
-      taskToUpload.photoUri &&
-      !taskToUpload.photoCloudThumb
-    ) {
-      const thumb = await generateCloudPhotoThumbnail(taskToUpload.photoUri);
-      if (thumb) {
-        taskToUpload = { ...taskToUpload, photoCloudThumb: thumb };
-      }
-    }
-
-    const syncedAt = new Date().toISOString();
-
-    try {
-      await this.cloudStore.upsertTask(uid, taskToUpload, {
-        includePhotoThumb: options.syncPhotoThumbnails,
-      });
-
-      const syncedTask: ITask = {
-        ...taskToUpload,
-        syncStatus: TaskSyncStatus.SYNCED,
-        lastSyncedAt: syncedAt,
-      };
-      const all = await storageAdapter.getRawAll();
-      await storageAdapter.replaceAll(
-        all.map((item) => (item.id === syncedTask.id ? syncedTask : item))
-      );
-      return syncedTask;
-    } catch {
-      const failedTask: ITask = {
-        ...taskToUpload,
-        syncStatus: TaskSyncStatus.ERROR,
-      };
-      const all = await storageAdapter.getRawAll();
-      await storageAdapter.replaceAll(
-        all.map((item) => (item.id === failedTask.id ? failedTask : item))
-      );
-      return failedTask;
-    }
+    });
   }
 
   async applyRemoteSnapshot(
