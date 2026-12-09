@@ -17,7 +17,7 @@ if [ ! -x "$MAESTRO_BIN" ]; then
 fi
 
 if ! "$ADB_BIN" devices | grep -qE "emulator-[0-9]+\s+device"; then
-  echo "Error: No hay ningún emulador Android activo. Inicia uno con 'npm run emulator:start:a14'." >&2
+  echo "Error: No hay ningún emulador Android activo. Inicia uno con 'npm run emulator:start:a16'." >&2
   exit 1
 fi
 

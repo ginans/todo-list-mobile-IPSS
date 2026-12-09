@@ -40,7 +40,7 @@ case "$cmd" in
     "$ADB_BIN" devices -l
     ;;
   start)
-    avd_name="${1:-Pixel_7_API_34}"
+    avd_name="${1:-Pixel_9_API_36}"
     log_file="/tmp/emulator-${avd_name}.log"
     nohup "$EMULATOR_BIN" -avd "$avd_name" -gpu auto -no-snapshot-load >"$log_file" 2>&1 &
     echo "Emulador $avd_name iniciado en segundo plano (log: $log_file)."
