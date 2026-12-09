@@ -54,4 +54,15 @@ export const APP_MESSAGES = {
     STORAGE_SAVE_ERROR: 'No se pudo guardar en el almacenamiento local del dispositivo.',
     NOT_FOUND: (id: string) => `Tarea con ID ${id} no encontrada.`,
   },
+  SECURITY: {
+    DATA_INTEGRITY_ERROR:
+      'Se detectó una alteración o corrupción en los datos cifrados locales. Por seguridad se bloqueó la carga.',
+    INSECURE_URL:
+      'La URL configurada no utiliza HTTPS seguro. Solo se permiten conexiones cifradas.',
+    SESSION_BACKGROUND_CLOSED:
+      'Sesión cerrada automáticamente tras permanecer en segundo plano.',
+    EMAIL_INVALID: 'Ingresa un correo electrónico válido.',
+    PASSWORD_WEAK:
+      'La contraseña debe tener al menos 8 caracteres, incluyendo mayúscula, minúscula y número.',
+  },
 } as const;

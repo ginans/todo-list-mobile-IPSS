@@ -8,6 +8,7 @@ import { ProfileStorageAdapter, isValidPin } from '../infra/storage/profile-stor
 import { TaskStorageAdapter } from '../infra/storage/task-storage.adapter';
 import { TaskAdapterFactory } from '../infra/api/factories/task-adapter.factory';
 import { deletePersistedPhoto } from '../infra/device/camera.service';
+import { cryptoService, isEncryptedEnvelope } from '../infra/security/crypto.service';
 
 const mockMemoryStore = new Map<string, string>();
 const mockSecureStore = new Map<string, string>();
@@ -33,6 +34,8 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: jest.fn(async (_algorithm: string, value: string) =>
     crypto.createHash('sha256').update(value).digest('hex')
   ),
+  getRandomBytes: jest.fn((count: number) => new Uint8Array(crypto.randomBytes(count))),
+  getRandomBytesAsync: jest.fn(async (count: number) => new Uint8Array(crypto.randomBytes(count))),
 }));
 
 jest.mock('expo-secure-store', () => ({
@@ -56,6 +59,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
   beforeEach(() => {
     mockMemoryStore.clear();
     mockSecureStore.clear();
+    cryptoService.resetCachedKey();
     TaskAdapterFactory.resetInstance();
     (Platform as { OS: string }).OS = 'android';
     jest.clearAllMocks();
@@ -188,6 +192,15 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
       expect(tasksA[0].photoUri).toBe(created.photoUri);
       expect(tasksA[0].location?.address).toBe('Santiago Centro');
       expect(tasksB).toHaveLength(0);
+
+      // Verificar que AsyncStorage guarda un sobre AES-256-GCM y nunca texto plano, rutas de fotos ni coordenadas GPS
+      const rawStored = mockMemoryStore.get(repoA.getStorageKey());
+      expect(rawStored).toBeDefined();
+      expect(rawStored).not.toContain('Comprar café');
+      expect(rawStored).not.toContain('Santiago Centro');
+      expect(rawStored).not.toContain('-33.4489');
+      expect(rawStored).not.toContain('task-photo-1.jpg');
+      expect(isEncryptedEnvelope(JSON.parse(rawStored!))).toBe(true);
 
       await repoA.update(created.id, { status: TaskStatus.COMPLETED });
       const updated = await repoA.getById(created.id);

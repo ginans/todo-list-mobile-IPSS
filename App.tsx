@@ -21,7 +21,9 @@ import { StatusBar } from 'expo-status-bar';
 
 import { appTheme } from './src/theme/app-theme';
 import { useAuthProfiles } from './src/hooks/useAuthProfiles';
+import { useBackgroundAutoLogout } from './src/hooks/useBackgroundAutoLogout';
 import { useTasks } from './src/hooks/useTasks';
+import { APP_MESSAGES } from './src/constants/messages.constants';
 import { ITask } from './src/core/task/interfaces/task.interface';
 import { CreateTaskInput } from './src/core/task/types/create-task.type';
 import { UpdateTaskInput } from './src/core/task/types/update-task.type';
@@ -83,6 +85,18 @@ export default function App() {
   const showToast = (message: string) => {
     setToastMessage(message);
   };
+
+  useBackgroundAutoLogout({
+    enabled: Boolean(activeProfile),
+    onLogout: () => {
+      setIsFormModalVisible(false);
+      setIsProfileModalVisible(false);
+      setPreviewPhotoUri(null);
+      setTaskToDelete(null);
+      void logout();
+      setToastMessage(APP_MESSAGES.SECURITY.SESSION_BACKGROUND_CLOSED);
+    },
+  });
 
   useEffect(() => {
     if (tasksError) {
@@ -285,17 +299,17 @@ export default function App() {
                       />
                     </Modal>
                   </Portal>
-
-                  <Snackbar
-                    visible={Boolean(toastMessage)}
-                    onDismiss={() => setToastMessage(null)}
-                    duration={2600}
-                    style={styles.snackbar}
-                  >
-                    {toastMessage}
-                  </Snackbar>
                 </>
               )}
+
+              <Snackbar
+                visible={Boolean(toastMessage)}
+                onDismiss={() => setToastMessage(null)}
+                duration={2600}
+                style={styles.snackbar}
+              >
+                {toastMessage}
+              </Snackbar>
             </KeyboardAvoidingView>
           </SafeAreaView>
         </ImageBackground>
