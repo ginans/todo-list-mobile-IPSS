@@ -72,7 +72,7 @@ export default function App() {
     signUp: signUpCloud,
     signOut: signOutCloud,
     clearCloudError,
-  } = useCloudSync();
+  } = useCloudSync(activeProfile?.id);
 
   const cloudOptions = useMemo(
     () => ({
@@ -340,6 +340,12 @@ export default function App() {
                     profile={activeProfile}
                     biometricLabel={biometricCapability.label}
                     onDeleteProfile={async () => {
+                      try {
+                        await signOutCloud();
+                      } catch {
+                        // Continuar eliminación local incluso si falla el cierre de sesión en red
+                      }
+                      setIsProfileModalVisible(false);
                       await deleteProfile(activeProfile.id);
                     }}
                     storageStats={{

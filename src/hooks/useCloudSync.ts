@@ -16,6 +16,7 @@ import {
 } from '../infra/firebase/firebase-auth.service';
 
 const CLOUD_PREFS_STORAGE_KEY = '@todo_cloud_sync_prefs_v1';
+const CLOUD_OWNER_PROFILE_KEY = '@todo_cloud_owner_profile_v1';
 
 const resolveIsOnlineFromNetwork = (state: Network.NetworkState): boolean => {
   if (state.isConnected === false) {
@@ -27,8 +28,10 @@ const resolveIsOnlineFromNetwork = (state: Network.NetworkState): boolean => {
   return Boolean(state.isConnected ?? true);
 };
 
-export const useCloudSync = () => {
-  const [cloudUser, setCloudUser] = useState<ICloudUser | null>(null);
+export const useCloudSync = (activeProfileId?: string) => {
+  const [rawCloudUser, setRawCloudUser] = useState<ICloudUser | null>(null);
+  const [cloudOwnerProfileId, setCloudOwnerProfileId] = useState<string | null>(null);
+  const [isOwnerLoaded, setIsOwnerLoaded] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(() => {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
       return navigator.onLine;
@@ -59,12 +62,40 @@ export const useCloudSync = () => {
   }, []);
 
   useEffect(() => {
+    const loadCloudOwner = async () => {
+      try {
+        const storedOwner = await AsyncStorage.getItem(CLOUD_OWNER_PROFILE_KEY);
+        setCloudOwnerProfileId(storedOwner);
+      } catch {
+        setCloudOwnerProfileId(null);
+      } finally {
+        setIsOwnerLoaded(true);
+      }
+    };
+    void loadCloudOwner();
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = subscribeToCloudAuth((user) => {
-      setCloudUser(user);
+      setRawCloudUser(user);
       setIsCloudAuthLoading(false);
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (
+      isOwnerLoaded &&
+      activeProfileId &&
+      rawCloudUser &&
+      cloudOwnerProfileId !== activeProfileId
+    ) {
+      void signOutCloud().catch(() => undefined);
+      void AsyncStorage.removeItem(CLOUD_OWNER_PROFILE_KEY).catch(() => undefined);
+      setRawCloudUser(null);
+      setCloudOwnerProfileId(null);
+    }
+  }, [isOwnerLoaded, activeProfileId, rawCloudUser, cloudOwnerProfileId]);
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -115,47 +146,75 @@ export const useCloudSync = () => {
     }
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<boolean> => {
-    setCloudError(null);
-    setIsAuthSubmitting(true);
-    try {
-      const user = await signInWithEmail(email, password);
-      setCloudUser(user);
-      return true;
-    } catch (error) {
-      setCloudError(
-        error instanceof Error ? error.message : APP_MESSAGES.CLOUD.AUTH_GENERIC_ERROR
-      );
-      return false;
-    } finally {
-      setIsAuthSubmitting(false);
-    }
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      setCloudError(null);
+      setIsAuthSubmitting(true);
+      try {
+        const user = await signInWithEmail(email, password);
+        if (activeProfileId) {
+          try {
+            await AsyncStorage.setItem(CLOUD_OWNER_PROFILE_KEY, activeProfileId);
+          } catch {
+            // Ignorar fallo puntual al guardar vínculo con perfil local
+          }
+          setCloudOwnerProfileId(activeProfileId);
+        }
+        setRawCloudUser(user);
+        return true;
+      } catch (error) {
+        setCloudError(
+          error instanceof Error ? error.message : APP_MESSAGES.CLOUD.AUTH_GENERIC_ERROR
+        );
+        return false;
+      } finally {
+        setIsAuthSubmitting(false);
+      }
+    },
+    [activeProfileId]
+  );
 
-  const signUp = useCallback(async (email: string, password: string): Promise<boolean> => {
-    setCloudError(null);
-    setIsAuthSubmitting(true);
-    try {
-      const user = await signUpWithEmail(email, password);
-      setCloudUser(user);
-      return true;
-    } catch (error) {
-      setCloudError(
-        error instanceof Error ? error.message : APP_MESSAGES.CLOUD.AUTH_GENERIC_ERROR
-      );
-      return false;
-    } finally {
-      setIsAuthSubmitting(false);
-    }
-  }, []);
+  const signUp = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      setCloudError(null);
+      setIsAuthSubmitting(true);
+      try {
+        const user = await signUpWithEmail(email, password);
+        if (activeProfileId) {
+          try {
+            await AsyncStorage.setItem(CLOUD_OWNER_PROFILE_KEY, activeProfileId);
+          } catch {
+            // Ignorar fallo puntual al guardar vínculo con perfil local
+          }
+          setCloudOwnerProfileId(activeProfileId);
+        }
+        setRawCloudUser(user);
+        return true;
+      } catch (error) {
+        setCloudError(
+          error instanceof Error ? error.message : APP_MESSAGES.CLOUD.AUTH_GENERIC_ERROR
+        );
+        return false;
+      } finally {
+        setIsAuthSubmitting(false);
+      }
+    },
+    [activeProfileId]
+  );
 
   const signOut = useCallback(async (): Promise<void> => {
     setCloudError(null);
     setIsAuthSubmitting(true);
     try {
       await signOutCloud();
-      setCloudUser(null);
     } finally {
+      try {
+        await AsyncStorage.removeItem(CLOUD_OWNER_PROFILE_KEY);
+      } catch {
+        // Ignorar fallo al limpiar vínculo del propietario local
+      }
+      setRawCloudUser(null);
+      setCloudOwnerProfileId(null);
       setIsAuthSubmitting(false);
     }
   }, []);
@@ -163,6 +222,14 @@ export const useCloudSync = () => {
   const clearCloudError = useCallback(() => {
     setCloudError(null);
   }, []);
+
+  const cloudUser =
+    activeProfileId &&
+    isOwnerLoaded &&
+    rawCloudUser &&
+    cloudOwnerProfileId === activeProfileId
+      ? rawCloudUser
+      : null;
 
   return {
     isFirebaseConfigured: envConfig.isFirebaseConfigured,

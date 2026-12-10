@@ -311,7 +311,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
         onDismiss={handleDismiss}
         contentContainerStyle={styles.modalContainer}
       >
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>
             {isEditing ? 'Editar Tarea' : 'Nueva Tarea'}
           </Text>

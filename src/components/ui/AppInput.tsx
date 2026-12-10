@@ -1,8 +1,18 @@
-import React from 'react';
-import { KeyboardTypeOptions, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  KeyboardTypeOptions,
+  Platform,
+  StyleProp,
+  TextInput as NativeTextInput,
+  TextInputProps,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { TextInput, HelperText } from 'react-native-paper';
 import { appTheme, semanticColors } from '../../theme/app-theme';
 import { styles } from './styles/app-input.styles';
+
+const INPUT_THEME = { roundness: 12 };
 
 interface AppInputProps {
   label: string;
@@ -40,6 +50,44 @@ export const AppInput: React.FC<AppInputProps> = ({
   style,
 }) => {
   const hasError = Boolean(error);
+  // En Android (Fabric / teclados con predicción como Samsung Keyboard), pasar `value` controlado
+  // en cada pulsación provoca saltos de cursor al editar en medio del texto; se usa `defaultValue`
+  // nativo y solo se resincroniza por `key` ante cambios externos (limpiar modal o cargar edición).
+  const useUncontrolledAndroid = Platform.OS === 'android' && keyboardType !== 'number-pad';
+  const lastEmittedValueRef = useRef(value);
+  const [syncKey, setSyncKey] = useState(0);
+
+  useEffect(() => {
+    if (useUncontrolledAndroid && value !== lastEmittedValueRef.current) {
+      lastEmittedValueRef.current = value;
+      setSyncKey((prev) => prev + 1);
+    }
+  }, [value, useUncontrolledAndroid]);
+
+  const handleChangeText = useCallback(
+    (text: string) => {
+      lastEmittedValueRef.current = text;
+      onChangeText(text);
+    },
+    [onChangeText]
+  );
+
+  const renderAndroidInput = useCallback<
+    NonNullable<React.ComponentProps<typeof TextInput>['render']>
+  >(
+    (inputProps) => {
+      const { ref: inputRef, value: controlledVal, ...restProps } = inputProps;
+      return (
+        <NativeTextInput
+          {...restProps}
+          ref={inputRef as unknown as React.Ref<React.ComponentRef<typeof NativeTextInput>>}
+          key={syncKey}
+          defaultValue={controlledVal ?? ''}
+        />
+      );
+    },
+    [syncKey]
+  );
 
   return (
     <View style={[styles.container, style]}>
@@ -47,7 +95,8 @@ export const AppInput: React.FC<AppInputProps> = ({
         mode="outlined"
         label={label}
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={handleChangeText}
+        render={useUncontrolledAndroid ? renderAndroidInput : undefined}
         placeholder={placeholder}
         error={hasError}
         multiline={multiline}
@@ -61,9 +110,7 @@ export const AppInput: React.FC<AppInputProps> = ({
         outlineColor={semanticColors.border}
         activeOutlineColor={appTheme.colors.primary}
         style={styles.input}
-        theme={{
-          roundness: 12,
-        }}
+        theme={INPUT_THEME}
       />
       {hasError ? (
         <HelperText type="error" visible={hasError} style={styles.helper}>
