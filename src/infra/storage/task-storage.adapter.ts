@@ -177,6 +177,9 @@ export class TaskStorageAdapter implements ITaskRepository {
       if (input.photoSizeKb !== undefined && input.photoSizeKb !== null) {
         updated.photoSizeKb = input.photoSizeKb;
       }
+      if (input.photoUri !== previousPhotoUri && input.photoCloudThumb === undefined) {
+        delete updated.photoCloudThumb;
+      }
     }
 
     if (input.photoCloudThumb === null) {

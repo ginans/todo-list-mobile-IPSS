@@ -277,5 +277,50 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
       expect(rawAll[0].id).toBe(created.id);
       expect(rawAll[0].deletedAt).toBeDefined();
     });
+
+    it('debería preservar photoCloudThumb y metadatos al editar otros campos sin photoUri local, eliminarlo con photoUri null y limpiarlo al reemplazar foto', async () => {
+      const repo = new TaskStorageAdapter('user-cloud-edit');
+      const created = await repo.create({
+        title: 'Tarea importada de nube',
+        priority: TaskPriority.LOW,
+        photoName: 'nube-evidencia.jpg',
+        photoSizeKb: 42,
+        photoCloudThumb: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        syncStatus: TaskSyncStatus.SYNCED,
+      });
+
+      const editedTextOnly = await repo.update(created.id, {
+        title: 'Tarea editada sin tocar imagen',
+        description: 'Nuevo texto',
+        priority: TaskPriority.HIGH,
+        photoCloudThumb: created.photoCloudThumb,
+        photoName: created.photoName ?? null,
+        photoSizeKb: created.photoSizeKb ?? null,
+      });
+
+      expect(editedTextOnly.title).toBe('Tarea editada sin tocar imagen');
+      expect(editedTextOnly.photoCloudThumb).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+      expect(editedTextOnly.photoName).toBe('nube-evidencia.jpg');
+      expect(editedTextOnly.photoSizeKb).toBe(42);
+
+      const replacedPhoto = await repo.update(created.id, {
+        photoUri: 'file:///app/documents/task-photos/nueva-foto.jpg',
+        photoName: 'nueva-foto.jpg',
+        photoSizeKb: 88,
+      });
+      expect(replacedPhoto.photoUri).toBe('file:///app/documents/task-photos/nueva-foto.jpg');
+      expect(replacedPhoto.photoCloudThumb).toBeUndefined();
+
+      const removedPhoto = await repo.update(created.id, {
+        photoUri: null,
+        photoName: null,
+        photoSizeKb: null,
+        photoCloudThumb: null,
+      });
+      expect(removedPhoto.photoUri).toBeUndefined();
+      expect(removedPhoto.photoCloudThumb).toBeUndefined();
+      expect(removedPhoto.photoName).toBeUndefined();
+      expect(removedPhoto.photoSizeKb).toBeUndefined();
+    });
   });
 });

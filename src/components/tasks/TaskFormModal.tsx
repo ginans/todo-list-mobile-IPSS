@@ -80,7 +80,9 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
   const [photoSizeKb, setPhotoSizeKb] = useState<number | null>(null);
+  const [photoCloudThumb, setPhotoCloudThumb] = useState<string | null>(null);
   const [location, setLocation] = useState<ITaskLocation | null>(null);
+  const previewPhotoUri = photoUri ?? photoCloudThumb;
 
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
   const [isCapturingLocation, setIsCapturingLocation] = useState(false);
@@ -115,6 +117,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
         setPhotoUri(initialTask.photoUri ?? null);
         setPhotoName(initialTask.photoName ?? null);
         setPhotoSizeKb(initialTask.photoSizeKb ?? null);
+        setPhotoCloudThumb(initialTask.photoCloudThumb ?? null);
         setLocation(initialTask.location ?? null);
       } else {
         setTitle('');
@@ -123,6 +126,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
         setPhotoUri(null);
         setPhotoName(null);
         setPhotoSizeKb(null);
+        setPhotoCloudThumb(null);
         setLocation(null);
       }
       setIsCapturingPhoto(false);
@@ -205,6 +209,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
       setPhotoUri(result.data.uri);
       setPhotoName(result.data.fileName);
       setPhotoSizeKb(result.data.sizeKb);
+      setPhotoCloudThumb(null);
 
       if (previousTempUri && previousTempUri !== result.data.uri) {
         sessionPhotosRef.current.delete(previousTempUri);
@@ -225,6 +230,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     setPhotoUri(null);
     setPhotoName(null);
     setPhotoSizeKb(null);
+    setPhotoCloudThumb(null);
   };
 
   const handleCaptureLocation = async () => {
@@ -268,14 +274,33 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
     if (!validate()) return;
 
     if (isEditing) {
+      const hasAnyPhoto = Boolean(photoUri || photoCloudThumb);
+      const photoPayload: Partial<UpdateTaskInput> = !hasAnyPhoto
+        ? {
+            photoUri: null,
+            photoName: null,
+            photoSizeKb: null,
+            photoCloudThumb: null,
+          }
+        : photoUri
+          ? {
+              photoUri,
+              photoName: photoName ?? null,
+              photoSizeKb: photoSizeKb ?? null,
+              ...(photoUri !== initialTask?.photoUri ? { photoCloudThumb: null } : {}),
+            }
+          : {
+              photoCloudThumb,
+              photoName: photoName ?? null,
+              photoSizeKb: photoSizeKb ?? null,
+            };
+
       const payload: UpdateTaskInput = {
         title: title.trim(),
         description: description.trim(),
         priority,
-        photoUri: photoUri ?? null,
-        photoName: photoName ?? null,
-        photoSizeKb: photoSizeKb ?? null,
         location: location ?? null,
+        ...photoPayload,
       };
       const success = await onSubmit(payload);
       if (success) {
@@ -387,10 +412,10 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
 
           <View style={styles.peripheralSection}>
             <Text style={styles.sectionLabel}>Foto adjunta (opcional):</Text>
-            {photoUri ? (
+            {previewPhotoUri ? (
               <View style={styles.photoPreviewCard}>
                 <Image
-                  source={{ uri: photoUri }}
+                  source={{ uri: previewPhotoUri }}
                   style={styles.photoPreviewThumb}
                   resizeMode="cover"
                 />
@@ -400,7 +425,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({
                     numberOfLines={1}
                     ellipsizeMode="middle"
                   >
-                    {getPhotoDisplayName(photoName, photoUri)}
+                    {getPhotoDisplayName(photoName, previewPhotoUri)}
                   </Text>
                   <Text style={styles.photoPreviewSub}>
                     {photoSizeKb ? `${photoSizeKb} KB` : 'Lista para guardar'}
