@@ -1,0 +1,33 @@
+appId: host.exp.exponent
+---
+- runFlow: subflows/launch-expo-app.yaml
+- stopApp: host.exp.exponent
+- openLink: exp://127.0.0.1:8081
+- extendedWaitUntil:
+    visible: "Desbloquear con PIN"
+    timeout: 30000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: "input-unlock-pin"
+      - eraseText: 4
+      - inputText: "9999"
+      - hideKeyboard
+      - tapOn: "Desbloquear con PIN"
+- extendedWaitUntil:
+    visible: ".*Demasiados intentos fallidos.*"
+    timeout: 10000
+- stopApp: host.exp.exponent
+- openLink: exp://127.0.0.1:8081
+- extendedWaitUntil:
+    visible: "Desbloquear con PIN"
+    timeout: 30000
+- tapOn:
+    id: "input-unlock-pin"
+- inputText: "1234"
+- hideKeyboard
+- tapOn: "Desbloquear con PIN"
+- extendedWaitUntil:
+    visible: ".*Demasiados intentos fallidos.*"
+    timeout: 10000

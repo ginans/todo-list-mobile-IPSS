@@ -1,0 +1,4 @@
+flows:
+  - 01-perfil-y-crud.yaml
+  - 02-sync-nube.yaml
+  - 03-seguridad-lockout.yaml

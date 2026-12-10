@@ -7,11 +7,14 @@ import { CreateProfileInput } from '../../core/auth/types/create-profile.type';
 import { ITask } from '../../core/task/interfaces/task.interface';
 import { APP_MESSAGES } from '../../constants/messages.constants';
 import { deletePersistedPhoto } from '../device/camera.service';
+import { cryptoService } from '../security/crypto.service';
+import { sanitizeText } from '../security/security-validator';
 import { TASKS_STORAGE_BASE_KEY } from './task-storage.adapter';
 import { TaskAdapterFactory } from '../api/factories/task-adapter.factory';
 
 const PROFILES_STORAGE_KEY = '@todo_profiles_v1';
 const LAST_PROFILE_KEY = '@todo_last_profile_v1';
+const PIN_LOCKOUT_STORAGE_PREFIX = '@todo_pin_lockout_v1_';
 const SECURE_PIN_PREFIX = 'todo_pin_';
 const SECURE_STORE_SENTINEL = '[secure-store]';
 
@@ -66,15 +69,80 @@ const canUseSecureStore = async (): Promise<boolean> => {
 const getSecurePinKey = (profileId: string): string =>
   `${SECURE_PIN_PREFIX}${profileId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
+const getPinLockoutKey = (profileId: string): string =>
+  `${PIN_LOCKOUT_STORAGE_PREFIX}${profileId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
 export class ProfileStorageAdapter {
   private pinAttempts = new Map<string, IPinAttemptState>();
+
+  private async readPinAttemptState(profileId: string): Promise<IPinAttemptState | null> {
+    const inMemory = this.pinAttempts.get(profileId) ?? null;
+
+    try {
+      const raw = await AsyncStorage.getItem(getPinLockoutKey(profileId));
+      if (!raw) {
+        return inMemory;
+      }
+      const persisted = JSON.parse(raw) as IPinAttemptState;
+      if (
+        typeof persisted.failures !== 'number' ||
+        (persisted.lockedUntil !== null && typeof persisted.lockedUntil !== 'number')
+      ) {
+        return inMemory;
+      }
+
+      if (!inMemory) {
+        this.pinAttempts.set(profileId, persisted);
+        return persisted;
+      }
+
+      const merged: IPinAttemptState = {
+        failures: Math.max(inMemory.failures, persisted.failures),
+        lockedUntil:
+          inMemory.lockedUntil && persisted.lockedUntil
+            ? Math.max(inMemory.lockedUntil, persisted.lockedUntil)
+            : inMemory.lockedUntil ?? persisted.lockedUntil,
+      };
+      this.pinAttempts.set(profileId, merged);
+      return merged;
+    } catch {
+      return inMemory;
+    }
+  }
+
+  private async writePinAttemptState(
+    profileId: string,
+    state: IPinAttemptState | null
+  ): Promise<void> {
+    if (!state) {
+      this.pinAttempts.delete(profileId);
+      try {
+        await AsyncStorage.removeItem(getPinLockoutKey(profileId));
+      } catch {
+        // Ignorar si falla la limpieza del estado de bloqueo
+      }
+      return;
+    }
+
+    this.pinAttempts.set(profileId, state);
+    try {
+      await AsyncStorage.setItem(getPinLockoutKey(profileId), JSON.stringify(state));
+    } catch {
+      // Mantener el estado en memoria aunque AsyncStorage no esté disponible
+    }
+  }
 
   resetPinAttempts(profileId?: string): void {
     if (profileId) {
       this.pinAttempts.delete(profileId);
+      void AsyncStorage.removeItem(getPinLockoutKey(profileId));
       return;
     }
+    const keys = Array.from(this.pinAttempts.keys());
     this.pinAttempts.clear();
+    keys.forEach((id) => {
+      void AsyncStorage.removeItem(getPinLockoutKey(id));
+    });
   }
 
   private async storePinHash(profileId: string, pinHash: string): Promise<string> {
@@ -140,7 +208,7 @@ export class ProfileStorageAdapter {
   }
 
   async createProfile(input: CreateProfileInput): Promise<IUserProfile> {
-    const cleanName = input.name.trim();
+    const cleanName = sanitizeText(input.name, { maxLength: 24 });
     if (cleanName.length < 2) {
       throw new Error(APP_MESSAGES.AUTH.PROFILE_NAME_MIN);
     }
@@ -179,10 +247,15 @@ export class ProfileStorageAdapter {
 
   async verifyPin(profileId: string, pin: string): Promise<boolean> {
     const now = Date.now();
-    const currentAttempts = this.pinAttempts.get(profileId);
-    if (currentAttempts?.lockedUntil && currentAttempts.lockedUntil > now) {
-      const remainingSeconds = Math.ceil((currentAttempts.lockedUntil - now) / 1000);
-      throw new Error(APP_MESSAGES.AUTH.PIN_LOCKED(remainingSeconds));
+    let currentAttempts = await this.readPinAttemptState(profileId);
+    if (currentAttempts?.lockedUntil) {
+      if (currentAttempts.lockedUntil > now) {
+        const remainingSeconds = Math.ceil((currentAttempts.lockedUntil - now) / 1000);
+        throw new Error(APP_MESSAGES.AUTH.PIN_LOCKED(remainingSeconds));
+      }
+      // Si el bloqueo temporal ya expiró, reiniciar contador persistido
+      await this.writePinAttemptState(profileId, null);
+      currentAttempts = null;
     }
 
     if (!isValidPin(pin)) {
@@ -218,20 +291,23 @@ export class ProfileStorageAdapter {
     }
 
     if (isMatch) {
-      this.pinAttempts.delete(profileId);
+      await this.writePinAttemptState(profileId, null);
       return true;
     }
 
     const nextFailures = (currentAttempts?.failures ?? 0) + 1;
     if (nextFailures >= MAX_FAILED_PIN_ATTEMPTS) {
-      this.pinAttempts.set(profileId, {
+      await this.writePinAttemptState(profileId, {
         failures: 0,
         lockedUntil: now + PIN_LOCKOUT_MS,
       });
       throw new Error(APP_MESSAGES.AUTH.PIN_LOCKED(Math.ceil(PIN_LOCKOUT_MS / 1000)));
     }
 
-    this.pinAttempts.set(profileId, { failures: nextFailures, lockedUntil: null });
+    await this.writePinAttemptState(profileId, {
+      failures: nextFailures,
+      lockedUntil: null,
+    });
     return false;
   }
 
@@ -262,12 +338,17 @@ export class ProfileStorageAdapter {
     try {
       const rawTasks = await AsyncStorage.getItem(tasksStorageKey);
       if (rawTasks) {
-        const parsedTasks = JSON.parse(rawTasks) as ITask[];
-        await Promise.all(
-          parsedTasks
-            .filter((task) => Boolean(task.photoUri))
-            .map((task) => deletePersistedPhoto(task.photoUri))
+        const { data: parsedTasks } = await cryptoService.decryptJson<ITask[]>(
+          rawTasks,
+          tasksStorageKey
         );
+        if (Array.isArray(parsedTasks)) {
+          await Promise.all(
+            parsedTasks
+              .filter((task) => Boolean(task.photoUri))
+              .map((task) => deletePersistedPhoto(task.photoUri))
+          );
+        }
       }
     } catch {
       // Continuar borrado del perfil incluso si los datos de tareas estuvieran corruptos
@@ -277,7 +358,7 @@ export class ProfileStorageAdapter {
     await AsyncStorage.removeItem(tasksStorageKey);
     await this.deleteSecurePinHash(profileId);
     TaskAdapterFactory.evictRepository(profileId);
-    this.pinAttempts.delete(profileId);
+    await this.writePinAttemptState(profileId, null);
 
     const lastId = await this.getLastProfileId();
     if (lastId === profileId) {

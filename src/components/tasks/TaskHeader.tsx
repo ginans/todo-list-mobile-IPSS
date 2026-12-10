@@ -7,7 +7,14 @@ import { styles } from './styles/task-header.styles';
 interface TaskHeaderProps {
   profileName?: string;
   onOpenProfile?: () => void;
+  onOpenCloudSync?: () => void;
   onLogout?: () => void;
+  cloudStatus?: {
+    isConnected: boolean;
+    isOnline: boolean;
+    isSyncing: boolean;
+    pendingCount: number;
+  };
   stats: {
     total: number;
     completed: number;
@@ -20,9 +27,32 @@ interface TaskHeaderProps {
 export const TaskHeader: React.FC<TaskHeaderProps> = ({
   profileName,
   onOpenProfile,
+  onOpenCloudSync,
   onLogout,
+  cloudStatus,
   stats,
 }) => {
+  const resolveCloudIcon = (): {
+    name: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+    color: string;
+  } => {
+    if (cloudStatus?.isSyncing) {
+      return { name: 'cloud-sync-outline', color: paperPalette.accentPrimary };
+    }
+    if (cloudStatus && !cloudStatus.isOnline) {
+      return { name: 'cloud-off-outline', color: semanticColors.warning };
+    }
+    if (cloudStatus?.isConnected && cloudStatus.pendingCount > 0) {
+      return { name: 'cloud-upload-outline', color: semanticColors.warning };
+    }
+    if (cloudStatus?.isConnected) {
+      return { name: 'cloud-check-outline', color: semanticColors.success };
+    }
+    return { name: 'cloud-outline', color: paperPalette.inkMuted };
+  };
+
+  const cloudVisual = resolveCloudIcon();
+
   return (
     <View style={styles.container}>
       <View style={styles.titleRow}>
@@ -33,8 +63,25 @@ export const TaskHeader: React.FC<TaskHeaderProps> = ({
           </Text>
         </View>
 
-        {(onOpenProfile || onLogout) && (
+        {(onOpenCloudSync || onOpenProfile || onLogout) && (
           <View style={styles.headerActions}>
+            {onOpenCloudSync && (
+              <Pressable
+                onPress={onOpenCloudSync}
+                style={styles.headerIconBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Sincronización en la nube"
+              >
+                <MaterialCommunityIcons
+                  name={cloudVisual.name}
+                  size={20}
+                  color={cloudVisual.color}
+                />
+                {Boolean(cloudStatus?.pendingCount) && (
+                  <View style={styles.syncBadgeDot} />
+                )}
+              </Pressable>
+            )}
             {onOpenProfile && (
               <Pressable
                 onPress={onOpenProfile}

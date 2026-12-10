@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   FlatList,
@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ImageBackground,
+  ListRenderItem,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -21,13 +22,17 @@ import { StatusBar } from 'expo-status-bar';
 
 import { appTheme } from './src/theme/app-theme';
 import { useAuthProfiles } from './src/hooks/useAuthProfiles';
+import { useBackgroundAutoLogout } from './src/hooks/useBackgroundAutoLogout';
+import { useCloudSync } from './src/hooks/useCloudSync';
 import { useTasks } from './src/hooks/useTasks';
+import { APP_MESSAGES } from './src/constants/messages.constants';
 import { ITask } from './src/core/task/interfaces/task.interface';
 import { CreateTaskInput } from './src/core/task/types/create-task.type';
 import { UpdateTaskInput } from './src/core/task/types/update-task.type';
 
 import { ProfileAuthScreen } from './src/components/auth/ProfileAuthScreen';
 import { ProfileSettingsModal } from './src/components/auth/ProfileSettingsModal';
+import { CloudSyncModal } from './src/components/auth/CloudSyncModal';
 import { TaskHeader } from './src/components/tasks/TaskHeader';
 import { TaskFilterTabs } from './src/components/tasks/TaskFilterTabs';
 import { TaskItem } from './src/components/tasks/TaskItem';
@@ -56,6 +61,29 @@ export default function App() {
   } = useAuthProfiles();
 
   const {
+    isFirebaseConfigured,
+    cloudUser,
+    isOnline,
+    isAuthSubmitting,
+    cloudError,
+    syncPhotoThumbnails,
+    setSyncPhotoThumbnails,
+    signIn: signInCloud,
+    signUp: signUpCloud,
+    signOut: signOutCloud,
+    clearCloudError,
+  } = useCloudSync(activeProfile?.id);
+
+  const cloudOptions = useMemo(
+    () => ({
+      cloudUser,
+      isOnline,
+      syncPhotoThumbnails,
+    }),
+    [cloudUser, isOnline, syncPhotoThumbnails]
+  );
+
+  const {
     tasks,
     allTasksCount,
     isLoading,
@@ -66,23 +94,44 @@ export default function App() {
     searchQuery,
     setSearchQuery,
     stats,
+    pendingSyncCount,
+    isSyncing,
+    lastSyncedAt,
+    syncError,
     loadTasks,
+    syncNow,
     createTask,
     updateTask,
     deleteTask,
     toggleStatus,
-  } = useTasks(activeProfile?.id);
+  } = useTasks(activeProfile?.id, cloudOptions);
 
   const [isFormModalVisible, setIsFormModalVisible] = useState(false);
   const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
+  const [isCloudModalVisible, setIsCloudModalVisible] = useState(false);
   const [previewPhotoUri, setPreviewPhotoUri] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<ITask | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<ITask | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string) => {
     setToastMessage(message);
-  };
+  }, []);
+
+  const handleBackgroundLogout = useCallback(() => {
+    setIsFormModalVisible(false);
+    setIsProfileModalVisible(false);
+    setIsCloudModalVisible(false);
+    setPreviewPhotoUri(null);
+    setTaskToDelete(null);
+    void logout();
+    setToastMessage(APP_MESSAGES.SECURITY.SESSION_BACKGROUND_CLOSED);
+  }, [logout]);
+
+  useBackgroundAutoLogout({
+    enabled: Boolean(activeProfile),
+    onLogout: handleBackgroundLogout,
+  });
 
   useEffect(() => {
     if (tasksError) {
@@ -90,42 +139,84 @@ export default function App() {
     }
   }, [tasksError]);
 
-  const handleOpenCreate = () => {
+  const handleOpenCreate = useCallback(() => {
     setEditingTask(null);
     setIsFormModalVisible(true);
-  };
+  }, []);
 
-  const handleOpenEdit = (task: ITask) => {
+  const handleOpenEdit = useCallback((task: ITask) => {
     setEditingTask(task);
     setIsFormModalVisible(true);
-  };
+  }, []);
 
-  const handleFormSubmit = async (
-    payload: CreateTaskInput | UpdateTaskInput
-  ): Promise<boolean> => {
-    if (editingTask) {
-      const success = await updateTask(editingTask.id, payload);
-      if (success) {
-        showToast('✓ Tarea actualizada exitosamente');
+  const handleFormSubmit = useCallback(
+    async (payload: CreateTaskInput | UpdateTaskInput): Promise<boolean> => {
+      if (editingTask) {
+        const success = await updateTask(editingTask.id, payload);
+        if (success) {
+          showToast('✓ Tarea actualizada exitosamente');
+        }
+        return success;
       }
-      return success;
-    } else {
       const success = await createTask(payload as CreateTaskInput);
       if (success) {
-        showToast('✓ Tarea agregada a la lista');
+        showToast(
+          cloudUser && !isOnline
+            ? APP_MESSAGES.CLOUD.SYNC_OFFLINE_SAVED
+            : '✓ Tarea agregada a la lista'
+        );
       }
       return success;
-    }
-  };
+    },
+    [editingTask, updateTask, createTask, showToast, cloudUser, isOnline]
+  );
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = useCallback(async () => {
     if (!taskToDelete) return;
     const success = await deleteTask(taskToDelete.id);
     if (success) {
       showToast('🗑 Tarea eliminada');
     }
     setTaskToDelete(null);
-  };
+  }, [taskToDelete, deleteTask, showToast]);
+
+  const handleClearFilters = useCallback(() => {
+    setFilter('ALL');
+    setSearchQuery('');
+  }, [setFilter, setSearchQuery]);
+
+  const handleOpenCloudSync = useCallback(() => {
+    setIsCloudModalVisible(true);
+  }, []);
+
+  const handleOpenProfile = useCallback(() => {
+    setIsProfileModalVisible(true);
+  }, []);
+
+  const cloudStatus = useMemo(
+    () => ({
+      isConnected: Boolean(cloudUser),
+      isOnline,
+      isSyncing,
+      pendingCount: pendingSyncCount,
+    }),
+    [cloudUser, isOnline, isSyncing, pendingSyncCount]
+  );
+
+  const keyExtractor = useCallback((item: ITask) => item.id, []);
+
+  const renderTaskItem = useCallback<ListRenderItem<ITask>>(
+    ({ item }) => (
+      <TaskItem
+        task={item}
+        onToggleStatus={toggleStatus}
+        onEdit={handleOpenEdit}
+        onDelete={setTaskToDelete}
+        onPreviewPhoto={setPreviewPhotoUri}
+      />
+    ),
+    [toggleStatus, handleOpenEdit]
+  );
 
   return (
     <SafeAreaProvider>
@@ -160,8 +251,10 @@ export default function App() {
                 <>
                   <TaskHeader
                     profileName={activeProfile.name}
-                    onOpenProfile={() => setIsProfileModalVisible(true)}
+                    onOpenCloudSync={handleOpenCloudSync}
+                    onOpenProfile={handleOpenProfile}
                     onLogout={logout}
+                    cloudStatus={cloudStatus}
                     stats={stats}
                   />
 
@@ -184,16 +277,12 @@ export default function App() {
                   ) : (
                     <FlatList
                       data={tasks}
-                      keyExtractor={(item) => item.id}
-                      renderItem={({ item }) => (
-                        <TaskItem
-                          task={item}
-                          onToggleStatus={toggleStatus}
-                          onEdit={handleOpenEdit}
-                          onDelete={setTaskToDelete}
-                          onPreviewPhoto={setPreviewPhotoUri}
-                        />
-                      )}
+                      keyExtractor={keyExtractor}
+                      renderItem={renderTaskItem}
+                      removeClippedSubviews={Platform.OS === 'android'}
+                      initialNumToRender={10}
+                      maxToRenderPerBatch={10}
+                      windowSize={7}
                       contentContainerStyle={styles.listContent}
                       refreshControl={
                         <RefreshControl
@@ -206,10 +295,7 @@ export default function App() {
                       ListEmptyComponent={
                         <TaskEmptyState
                           hasFilters={filter !== 'ALL' || Boolean(searchQuery)}
-                          onClearFilters={() => {
-                            setFilter('ALL');
-                            setSearchQuery('');
-                          }}
+                          onClearFilters={handleClearFilters}
                           onAddTask={handleOpenCreate}
                         />
                       }
@@ -254,6 +340,12 @@ export default function App() {
                     profile={activeProfile}
                     biometricLabel={biometricCapability.label}
                     onDeleteProfile={async () => {
+                      try {
+                        await signOutCloud();
+                      } catch {
+                        // Continuar eliminación local incluso si falla el cierre de sesión en red
+                      }
+                      setIsProfileModalVisible(false);
                       await deleteProfile(activeProfile.id);
                     }}
                     storageStats={{
@@ -262,6 +354,52 @@ export default function App() {
                       photosSizeKb: stats.photosSizeKb,
                       locationsCount: stats.locationsCount,
                     }}
+                  />
+
+                  <CloudSyncModal
+                    visible={isCloudModalVisible}
+                    onDismiss={() => setIsCloudModalVisible(false)}
+                    isFirebaseConfigured={isFirebaseConfigured}
+                    cloudUser={cloudUser}
+                    isOnline={isOnline}
+                    isAuthSubmitting={isAuthSubmitting}
+                    isSyncing={isSyncing}
+                    pendingSyncCount={pendingSyncCount}
+                    lastSyncedAt={lastSyncedAt}
+                    cloudError={cloudError}
+                    syncError={syncError}
+                    syncPhotoThumbnails={syncPhotoThumbnails}
+                    onTogglePhotoThumbnails={setSyncPhotoThumbnails}
+                    onSignIn={async (email, password) => {
+                      const ok = await signInCloud(email, password);
+                      if (ok) {
+                        showToast(APP_MESSAGES.CLOUD.AUTH_SIGNIN_SUCCESS);
+                      }
+                      return ok;
+                    }}
+                    onSignUp={async (email, password) => {
+                      const ok = await signUpCloud(email, password);
+                      if (ok) {
+                        showToast(APP_MESSAGES.CLOUD.AUTH_SIGNUP_SUCCESS);
+                      }
+                      return ok;
+                    }}
+                    onSignOut={async () => {
+                      await signOutCloud();
+                      showToast(APP_MESSAGES.CLOUD.AUTH_SIGNOUT_SUCCESS);
+                    }}
+                    onSyncNow={async () => {
+                      const summary = await syncNow();
+                      if (summary) {
+                        showToast(
+                          APP_MESSAGES.CLOUD.SYNC_SUCCESS(
+                            summary.pulled,
+                            summary.pushed
+                          )
+                        );
+                      }
+                    }}
+                    onClearError={clearCloudError}
                   />
 
                   <Portal>
@@ -285,17 +423,17 @@ export default function App() {
                       />
                     </Modal>
                   </Portal>
-
-                  <Snackbar
-                    visible={Boolean(toastMessage)}
-                    onDismiss={() => setToastMessage(null)}
-                    duration={2600}
-                    style={styles.snackbar}
-                  >
-                    {toastMessage}
-                  </Snackbar>
                 </>
               )}
+
+              <Snackbar
+                visible={Boolean(toastMessage)}
+                onDismiss={() => setToastMessage(null)}
+                duration={2600}
+                style={styles.snackbar}
+              >
+                {toastMessage}
+              </Snackbar>
             </KeyboardAvoidingView>
           </SafeAreaView>
         </ImageBackground>

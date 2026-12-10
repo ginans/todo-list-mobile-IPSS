@@ -1,0 +1,12 @@
+appId: host.exp.exponent
+---
+- runFlow: subflows/launch-expo-app.yaml
+- tapOn: "Sincronización en la nube"
+- extendedWaitUntil:
+    visible: "Sincronización en la Nube"
+    timeout: 10000
+- assertVisible: "Conectado a internet (tiempo real activo)"
+- tapOn: "Continuar solo local"
+- extendedWaitUntil:
+    visible: "Cuaderno de UserTest"
+    timeout: 10000

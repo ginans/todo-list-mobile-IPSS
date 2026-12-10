@@ -1,0 +1,29 @@
+appId: host.exp.exponent
+---
+- stopApp: host.exp.exponent
+- clearState: host.exp.exponent
+- openLink: exp://127.0.0.1:8081
+- extendedWaitUntil:
+    visible: "(Continue|Mis Tareas)"
+    timeout: 45000
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    visible: "Mis Tareas"
+    timeout: 20000
+- tapOn:
+    id: "input-profile-name"
+- inputText: "UserTest"
+- hideKeyboard
+- tapOn:
+    id: "input-profile-pin"
+- inputText: "1234"
+- hideKeyboard
+- tapOn: "Crear y Abrir Cuaderno"
+- extendedWaitUntil:
+    visible: "Cuaderno de UserTest"
+    timeout: 15000

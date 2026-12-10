@@ -156,7 +156,7 @@ export const ProfileAuthScreen: React.FC<ProfileAuthScreenProps> = ({
 
             <AppInput
               label="Nombre del perfil *"
-              placeholder="Ej: Gina"
+              placeholder="Ej: Nombre"
               value={newName}
               onChangeText={(text) => {
                 setNewName(text);
@@ -164,6 +164,7 @@ export const ProfileAuthScreen: React.FC<ProfileAuthScreenProps> = ({
               }}
               maxLength={24}
               disabled={isSubmitting}
+              testID="input-profile-name"
             />
 
             <AppInput
@@ -178,6 +179,7 @@ export const ProfileAuthScreen: React.FC<ProfileAuthScreenProps> = ({
               secureTextEntry
               maxLength={4}
               disabled={isSubmitting}
+              testID="input-profile-pin"
             />
 
             {canAssignBiometric ? (
@@ -337,6 +339,7 @@ export const ProfileAuthScreen: React.FC<ProfileAuthScreenProps> = ({
                   secureTextEntry
                   maxLength={4}
                   disabled={isSubmitting}
+                  testID="input-unlock-pin"
                 />
 
                 <View style={styles.primaryActions}>

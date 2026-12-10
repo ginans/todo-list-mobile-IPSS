@@ -2,9 +2,14 @@ import { ITask } from '../../../core/task/interfaces/task.interface';
 import { ITaskRepository } from '../../../core/task/interfaces/task-repository.interface';
 import { CreateTaskInput } from '../../../core/task/types/create-task.type';
 import { UpdateTaskInput } from '../../../core/task/types/update-task.type';
+import { assertSecureHttpsUrl } from '../../security/security-validator';
 
 export class TaskHttpAdapter implements ITaskRepository {
-  constructor(private readonly baseUrl: string) {}
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = assertSecureHttpsUrl(baseUrl, { allowLocalhost: true }).replace(/\/+$/, '');
+  }
 
   private get headers(): HeadersInit {
     return {

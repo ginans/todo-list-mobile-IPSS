@@ -4,10 +4,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { TaskPriority } from '../core/task/enums/task-priority.enum';
 import { TaskStatus } from '../core/task/enums/task-status.enum';
+import { TaskSyncStatus } from '../core/task/enums/task-sync-status.enum';
 import { ProfileStorageAdapter, isValidPin } from '../infra/storage/profile-storage.adapter';
 import { TaskStorageAdapter } from '../infra/storage/task-storage.adapter';
 import { TaskAdapterFactory } from '../infra/api/factories/task-adapter.factory';
 import { deletePersistedPhoto } from '../infra/device/camera.service';
+import { cryptoService, isEncryptedEnvelope } from '../infra/security/crypto.service';
 
 const mockMemoryStore = new Map<string, string>();
 const mockSecureStore = new Map<string, string>();
@@ -33,6 +35,8 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: jest.fn(async (_algorithm: string, value: string) =>
     crypto.createHash('sha256').update(value).digest('hex')
   ),
+  getRandomBytes: jest.fn((count: number) => new Uint8Array(crypto.randomBytes(count))),
+  getRandomBytesAsync: jest.fn(async (count: number) => new Uint8Array(crypto.randomBytes(count))),
 }));
 
 jest.mock('expo-secure-store', () => ({
@@ -56,6 +60,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
   beforeEach(() => {
     mockMemoryStore.clear();
     mockSecureStore.clear();
+    cryptoService.resetCachedKey();
     TaskAdapterFactory.resetInstance();
     (Platform as { OS: string }).OS = 'android';
     jest.clearAllMocks();
@@ -69,7 +74,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
 
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '4321',
         biometricEnabled: true,
       });
@@ -87,7 +92,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
     it('debería bloquear temporalmente el perfil tras 5 intentos consecutivos de PIN incorrecto', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '4321',
         biometricEnabled: false,
       });
@@ -106,17 +111,17 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
 
     it('debería rechazar la creación de perfiles con nombre duplicado (insensible a mayúsculas)', async () => {
       const profileAdapter = new ProfileStorageAdapter();
-      await profileAdapter.createProfile({ name: 'Gina', pin: '1111' });
+      await profileAdapter.createProfile({ name: 'UserTest', pin: '1111' });
 
       await expect(
-        profileAdapter.createProfile({ name: 'gina', pin: '2222' })
+        profileAdapter.createProfile({ name: 'usertest', pin: '2222' })
       ).rejects.toThrow(/Ya existe un perfil/);
     });
 
     it('debería imponer exclusividad biométrica de 1 solo propietario principal por dispositivo', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const primary = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '1111',
         biometricEnabled: true,
       });
@@ -133,7 +138,7 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
     it('debería eliminar fotos físicas en disco, hash en SecureStore y caché de TaskAdapterFactory al borrar un perfil', async () => {
       const profileAdapter = new ProfileStorageAdapter();
       const profile = await profileAdapter.createProfile({
-        name: 'Gina',
+        name: 'UserTest',
         pin: '1234',
         biometricEnabled: true,
       });
@@ -189,6 +194,15 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
       expect(tasksA[0].location?.address).toBe('Santiago Centro');
       expect(tasksB).toHaveLength(0);
 
+      // Verificar que AsyncStorage guarda un sobre AES-256-GCM y nunca texto plano, rutas de fotos ni coordenadas GPS
+      const rawStored = mockMemoryStore.get(repoA.getStorageKey());
+      expect(rawStored).toBeDefined();
+      expect(rawStored).not.toContain('Comprar café');
+      expect(rawStored).not.toContain('Santiago Centro');
+      expect(rawStored).not.toContain('-33.4489');
+      expect(rawStored).not.toContain('task-photo-1.jpg');
+      expect(isEncryptedEnvelope(JSON.parse(rawStored!))).toBe(true);
+
       await repoA.update(created.id, { status: TaskStatus.COMPLETED });
       const updated = await repoA.getById(created.id);
       expect(updated?.status).toBe(TaskStatus.COMPLETED);
@@ -233,6 +247,80 @@ describe('Almacenamiento Local — Perfiles Seguros (SHA-256 + SecureStore) y Ta
       ).rejects.toThrow(/No se pudo guardar/);
 
       expect(await repo.getAll()).toHaveLength(0);
+    });
+
+    it('debería marcar tombstone cifrada con markDeleted eliminando foto física, ocultándola en getAll y manteniéndola en getRawAll', async () => {
+      const repo = new TaskStorageAdapter('user-tombstone');
+      const created = await repo.create({
+        title: 'Tarea sincronizada a borrar',
+        priority: TaskPriority.HIGH,
+        photoUri: 'file:///app/documents/task-photos/task-photo-del.jpg',
+        photoSizeKb: 105,
+        photoCloudThumb: 'data:image/jpeg;base64,thumb',
+        syncStatus: TaskSyncStatus.SYNCED,
+      });
+
+      const tombstone = await repo.markDeleted(created.id);
+
+      expect(tombstone).not.toBeNull();
+      expect(tombstone?.deletedAt).toBeDefined();
+      expect(tombstone?.syncStatus).toBe(TaskSyncStatus.PENDING);
+      expect(tombstone?.photoUri).toBeUndefined();
+      expect(tombstone?.photoCloudThumb).toBeUndefined();
+      expect(deletePersistedPhoto).toHaveBeenCalledWith(
+        'file:///app/documents/task-photos/task-photo-del.jpg'
+      );
+
+      expect(await repo.getAll()).toHaveLength(0);
+      const rawAll = await repo.getRawAll();
+      expect(rawAll).toHaveLength(1);
+      expect(rawAll[0].id).toBe(created.id);
+      expect(rawAll[0].deletedAt).toBeDefined();
+    });
+
+    it('debería preservar photoCloudThumb y metadatos al editar otros campos sin photoUri local, eliminarlo con photoUri null y limpiarlo al reemplazar foto', async () => {
+      const repo = new TaskStorageAdapter('user-cloud-edit');
+      const created = await repo.create({
+        title: 'Tarea importada de nube',
+        priority: TaskPriority.LOW,
+        photoName: 'nube-evidencia.jpg',
+        photoSizeKb: 42,
+        photoCloudThumb: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        syncStatus: TaskSyncStatus.SYNCED,
+      });
+
+      const editedTextOnly = await repo.update(created.id, {
+        title: 'Tarea editada sin tocar imagen',
+        description: 'Nuevo texto',
+        priority: TaskPriority.HIGH,
+        photoCloudThumb: created.photoCloudThumb,
+        photoName: created.photoName ?? null,
+        photoSizeKb: created.photoSizeKb ?? null,
+      });
+
+      expect(editedTextOnly.title).toBe('Tarea editada sin tocar imagen');
+      expect(editedTextOnly.photoCloudThumb).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+      expect(editedTextOnly.photoName).toBe('nube-evidencia.jpg');
+      expect(editedTextOnly.photoSizeKb).toBe(42);
+
+      const replacedPhoto = await repo.update(created.id, {
+        photoUri: 'file:///app/documents/task-photos/nueva-foto.jpg',
+        photoName: 'nueva-foto.jpg',
+        photoSizeKb: 88,
+      });
+      expect(replacedPhoto.photoUri).toBe('file:///app/documents/task-photos/nueva-foto.jpg');
+      expect(replacedPhoto.photoCloudThumb).toBeUndefined();
+
+      const removedPhoto = await repo.update(created.id, {
+        photoUri: null,
+        photoName: null,
+        photoSizeKb: null,
+        photoCloudThumb: null,
+      });
+      expect(removedPhoto.photoUri).toBeUndefined();
+      expect(removedPhoto.photoCloudThumb).toBeUndefined();
+      expect(removedPhoto.photoName).toBeUndefined();
+      expect(removedPhoto.photoSizeKb).toBeUndefined();
     });
   });
 });

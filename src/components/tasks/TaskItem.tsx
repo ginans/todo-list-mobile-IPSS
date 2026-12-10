@@ -4,6 +4,7 @@ import { IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ITask } from '../../core/task/interfaces/task.interface';
 import { TaskStatus } from '../../core/task/enums/task-status.enum';
+import { TaskSyncStatus } from '../../core/task/enums/task-sync-status.enum';
 import { formatCoordinates } from '../../infra/device/location.service';
 import { AppCard } from '../ui/AppCard';
 import { AppBadge } from '../ui/AppBadge';
@@ -18,7 +19,26 @@ interface TaskItemProps {
   onPreviewPhoto?: (uri: string) => void;
 }
 
-export const TaskItem: React.FC<TaskItemProps> = ({
+const taskDateFormatter = new Intl.DateTimeFormat('es-CL', {
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+export const formatTaskDate = (isoString: string): string => {
+  try {
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+    return taskDateFormatter.format(date);
+  } catch {
+    return '';
+  }
+};
+
+const TaskItemComponent: React.FC<TaskItemProps> = ({
   task,
   onToggleStatus,
   onEdit,
@@ -26,22 +46,30 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   onPreviewPhoto,
 }) => {
   const isCompleted = task.status === TaskStatus.COMPLETED;
+  const displayPhotoUri = task.photoUri ?? task.photoCloudThumb;
   const hasDescription = Boolean(task.description?.trim());
-  const hasAttachments = Boolean(task.photoUri || task.location);
+  const hasAttachments = Boolean(displayPhotoUri || task.location);
 
-  const formatDate = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleDateString('es-CL', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return '';
-    }
-  };
+  const syncMeta =
+    task.syncStatus === TaskSyncStatus.SYNCED
+      ? {
+          icon: 'cloud-check-outline' as const,
+          label: 'En la nube',
+          color: semanticColors.success,
+        }
+      : task.syncStatus === TaskSyncStatus.PENDING
+        ? {
+            icon: 'cloud-upload-outline' as const,
+            label: 'Pendiente',
+            color: semanticColors.warning,
+          }
+        : task.syncStatus === TaskSyncStatus.ERROR
+          ? {
+              icon: 'cloud-alert-outline' as const,
+              label: 'Error sync',
+              color: semanticColors.danger,
+            }
+          : null;
 
   const locationLabel = task.location
     ? task.location.address
@@ -71,7 +99,6 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 
         <View style={styles.titleArea}>
           <Text
-            key={`title-${isCompleted}`}
             style={[styles.title, isCompleted && styles.titleCompleted]}
             numberOfLines={2}
           >
@@ -106,7 +133,6 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 
       {hasDescription && (
         <Text
-          key={`desc-${isCompleted}`}
           style={[styles.description, isCompleted && styles.descriptionCompleted]}
         >
           {task.description}
@@ -115,15 +141,15 @@ export const TaskItem: React.FC<TaskItemProps> = ({
 
       {hasAttachments && (
         <View style={styles.attachmentsArea}>
-          {task.photoUri && (
+          {displayPhotoUri && (
             <Pressable
-              onPress={() => onPreviewPhoto?.(task.photoUri!)}
+              onPress={() => onPreviewPhoto?.(displayPhotoUri)}
               style={styles.photoWrapper}
               accessibilityRole="imagebutton"
               accessibilityLabel={`Ver foto de ${task.title}`}
             >
               <Image
-                source={{ uri: task.photoUri }}
+                source={{ uri: displayPhotoUri }}
                 style={styles.photoThumb}
                 resizeMode="cover"
               />
@@ -152,8 +178,23 @@ export const TaskItem: React.FC<TaskItemProps> = ({
       )}
 
       <View style={styles.footerRow}>
-        <Text style={styles.dateText}>Creada: {formatDate(task.createdAt)}</Text>
+        <Text style={styles.dateText}>Creada: {formatTaskDate(task.createdAt)}</Text>
+        {syncMeta && (
+          <View style={styles.syncIndicatorRow}>
+            <MaterialCommunityIcons
+              name={syncMeta.icon}
+              size={13}
+              color={syncMeta.color}
+            />
+            <Text style={[styles.syncIndicatorText, { color: syncMeta.color }]}>
+              {syncMeta.label}
+            </Text>
+          </View>
+        )}
       </View>
     </AppCard>
   );
 };
+
+export const TaskItem = React.memo(TaskItemComponent);
+TaskItem.displayName = 'TaskItem';

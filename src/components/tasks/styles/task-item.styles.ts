@@ -145,10 +145,23 @@ export const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: paperPalette.paperMuted,
     paddingTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   dateText: {
     fontSize: 11,
     color: paperPalette.inkMuted,
     fontWeight: '500',
+  },
+  syncIndicatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  syncIndicatorText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

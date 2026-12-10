@@ -54,4 +54,34 @@ export const APP_MESSAGES = {
     STORAGE_SAVE_ERROR: 'No se pudo guardar en el almacenamiento local del dispositivo.',
     NOT_FOUND: (id: string) => `Tarea con ID ${id} no encontrada.`,
   },
+  SECURITY: {
+    DATA_INTEGRITY_ERROR:
+      'Se detectó una alteración o corrupción en los datos cifrados locales. Por seguridad se bloqueó la carga.',
+    INSECURE_URL:
+      'La URL configurada no utiliza HTTPS seguro. Solo se permiten conexiones cifradas.',
+    SESSION_BACKGROUND_CLOSED:
+      'Sesión cerrada automáticamente tras permanecer en segundo plano.',
+    EMAIL_INVALID: 'Ingresa un correo electrónico válido.',
+    PASSWORD_WEAK:
+      'La contraseña debe tener al menos 8 caracteres, incluyendo mayúscula, minúscula y número.',
+  },
+  CLOUD: {
+    FIREBASE_NOT_CONFIGURED:
+      'La sincronización en la nube requiere configurar las variables EXPO_PUBLIC_FIREBASE_* en .env.',
+    AUTH_SIGNIN_SUCCESS: 'Cuenta en la nube conectada. Tus tareas están sincronizadas.',
+    AUTH_SIGNUP_SUCCESS: 'Cuenta en la nube creada y vinculada a tu cuaderno.',
+    AUTH_SIGNOUT_SUCCESS: 'Sesión en la nube cerrada. Tu cuaderno sigue disponible localmente.',
+    AUTH_INVALID_CREDENTIALS: 'Correo o contraseña incorrectos.',
+    AUTH_EMAIL_IN_USE: 'Ya existe una cuenta registrada con ese correo electrónico.',
+    AUTH_TOO_MANY_REQUESTS:
+      'Demasiados intentos en la nube. Espera unos minutos antes de reintentar.',
+    AUTH_NETWORK_ERROR: 'No hay conexión con el servidor de autenticación.',
+    AUTH_PASSWORD_REQUIRED: 'Ingresa tu contraseña para continuar.',
+    AUTH_GENERIC_ERROR: 'No se pudo completar la autenticación en la nube.',
+    SYNC_OFFLINE_SAVED:
+      'Sin conexión a internet. Tus cambios se guardaron cifrados y se sincronizarán al reconectar.',
+    SYNC_SUCCESS: (pulled: number, pushed: number) =>
+      `Sincronización completa (${pulled} importadas, ${pushed} enviadas).`,
+    SYNC_ERROR: 'No se pudo sincronizar con Cloud Firestore en este momento.',
+  },
 } as const;
